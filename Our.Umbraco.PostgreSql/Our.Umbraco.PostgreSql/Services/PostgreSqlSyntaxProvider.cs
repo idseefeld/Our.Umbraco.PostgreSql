@@ -1123,16 +1123,4 @@ public class PostgreSqlSyntaxProvider : SqlSyntaxProviderBase<PostgreSqlSyntaxPr
 
         public string ConstraintName { get; set; } = string.Empty;
     }
-
-    /// <inheritdoc />
-    public override string CreateTempTable(string tableName, string columnDefinitionSql)
-        => $"CREATE TABLE {GetQuotedTableName(tableName)} ({columnDefinitionSql})";
-
-    /// <inheritdoc />
-    public override string TempTableName(string baseName)
-        => $"{GetQuotedTableName(baseName)}";
-
-    /// <inheritdoc />
-    public override string DropTempTable(string tableName)
-        => $"DROP TABLE IF EXISTS {GetQuotedTableName(tableName)}";
 }
