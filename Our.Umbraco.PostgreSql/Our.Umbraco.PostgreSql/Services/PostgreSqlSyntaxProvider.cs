@@ -550,9 +550,11 @@ public class PostgreSqlSyntaxProvider : SqlSyntaxProviderBase<PostgreSqlSyntaxPr
     }
 
     /// <inheritdoc />
-    public override Sql<ISqlContext> InsertForUpdateHint(Sql<ISqlContext> sql) => sql;
+    /// <remarks>PostgreSQL locks rows with a trailing locking clause, so this must be the last clause added.</remarks>
+    public override Sql<ISqlContext> InsertForUpdateHint(Sql<ISqlContext> sql) => sql.Append("FOR UPDATE");
 
     /// <inheritdoc />
+    /// <remarks>PostgreSQL has no table-level lock hint; use <see cref="InsertForUpdateHint" /> at the end of the query.</remarks>
     public override Sql<ISqlContext> AppendForUpdateHint(Sql<ISqlContext> sql) => sql;
     /// <inheritdoc/>
     public override IDictionary<Type, IScalarMapper> ScalarMappers => _scalarMappers;
