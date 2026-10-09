@@ -9,22 +9,6 @@ namespace Our.Umbraco.PostgreSql.FaultHandling.Strategies;
 /// </summary>
 public class NetworkConnectivityErrorDetectionStrategy : ITransientErrorDetectionStrategy
 {
-    public bool IsTransient(Exception? ex)
-    {
-        if (ex != null && ex is NpgsqlException sqlException)
-        {
-            switch (sqlException.SqlState)
-            {
-                case "25P02":
-                    // 25P02: aktuelle Transaktion wurde abgebrochen, Befehle werden bis zum Ende der Transaktion ignoriert
-                    return true;
-                case "42703":
-                    // 42703: Spalte »ID« existiert nicht
-                    // throw ex;
-                    break;
-            }
-        }
-
-        return false;
-    }
+    // TODO: detect connection failures and transient SQLSTATEs (08xxx, 57P01, 53300).
+    public bool IsTransient(Exception? ex) => false;
 }
