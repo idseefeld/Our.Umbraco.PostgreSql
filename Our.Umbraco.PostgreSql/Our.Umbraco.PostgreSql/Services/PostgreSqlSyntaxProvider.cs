@@ -967,13 +967,12 @@ public class PostgreSqlSyntaxProvider : SqlSyntaxProviderBase<PostgreSqlSyntaxPr
     /// <inheritdoc />
     protected override string? FormatSystemMethods(SystemMethods systemMethod)
     {
-        // Map Umbraco's SystemMethods to PostgreSQL expressions.
-        // see: select now() as datetime_tz, timezone(now()) as local_time, timezone('utc'::text, now()) as utc
+        // Date columns are TIMESTAMPTZ, which stores an absolute instant, so both map to now().
         return systemMethod switch
         {
-            SystemMethods.CurrentUTCDateTime => "timezone('utc'::text, now())",
-            SystemMethods.CurrentDateTime => "now()",  // was: "timezone(now())" — invalid, timezone() requires 2 args
-            SystemMethods.NewGuid => "gen_random_uuid()", // Requires pgcrypto extension; otherwise use uuid_generate_v4()
+            SystemMethods.CurrentUTCDateTime => "now()",
+            SystemMethods.CurrentDateTime => "now()",
+            SystemMethods.NewGuid => "gen_random_uuid()",
             _ => null
         };
     }
