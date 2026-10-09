@@ -728,18 +728,34 @@ public class PostgreSqlSyntaxProvider : SqlSyntaxProviderBase<PostgreSqlSyntaxPr
         sql.Append(" ");
         sql.Append(FormatIdentity(column));
 
-        var msql = new List<string>();
-        sqls = msql;
-
-        var alterSql = new StringBuilder();
-        alterSql.Append(FormatString(column));
-        alterSql.Append(" ");
-        alterSql.Append(FormatType(column));
-        alterSql.Append(" ");
-        alterSql.Append(FormatNullable(column));
-        msql.Add(string.Format(AlterColumn, tableName, alterSql));
+        // The caller passes the table name already quoted.
+        sqls = [FormatAlterColumnStatement(tableName, column)];
 
         return sql.ToString();
+    }
+
+    /// <inheritdoc />
+    public override string FormatAlterColumn(string? tableName, ColumnDefinition column)
+        => FormatAlterColumnStatement(GetQuotedTableName(tableName), column);
+
+    // PostgreSQL alters type, nullability and default with separate ALTER COLUMN actions.
+    private string FormatAlterColumnStatement(string quotedTableName, ColumnDefinition column)
+    {
+        var name = GetQuotedColumnName(column.Name);
+        var type = FormatType(column);
+
+        var actions = new List<string>
+        {
+            $"ALTER COLUMN {name} TYPE {type} USING {name}::{type}",
+            $"ALTER COLUMN {name} {(column.IsNullable ? "DROP" : "SET")} NOT NULL",
+        };
+
+        if (column.DefaultValue is not null)
+        {
+            actions.Add($"ALTER COLUMN {name} SET {FormatDefaultValue(column)}");
+        }
+
+        return $"ALTER TABLE {quotedTableName} {string.Join(", ", actions)}";
     }
 
     /// <inheritdoc />
@@ -782,8 +798,8 @@ public class PostgreSqlSyntaxProvider : SqlSyntaxProviderBase<PostgreSqlSyntaxPr
         string.Format(RenameTable, GetQuotedTableName(oldName), GetQuotedTableName(newName));
 
     /// <inheritdoc />
-    public override string DeleteDefaultConstraint =>
-        throw new NotSupportedException("Default constraints are not supported in PostgreSQL");
+    /// <remarks>PostgreSQL defaults are column properties rather than named constraints.</remarks>
+    public override string DeleteDefaultConstraint => "ALTER TABLE {0} ALTER COLUMN {1} DROP DEFAULT";
 
     /// <inheritdoc />
     public override string Length => "LENGTH";
@@ -816,7 +832,7 @@ public class PostgreSqlSyntaxProvider : SqlSyntaxProviderBase<PostgreSqlSyntaxPr
     public override string CreateSchema => "CREATE SCHEMA {0}";
 
     /// <inheritdoc />
-    public override string AlterSchema => "ALTER SCHEMA {0} TRANSFER {1}.{2}";
+    public override string AlterSchema => "ALTER TABLE {1}.{2} SET SCHEMA {0}";
 
     /// <inheritdoc />
     public override string DropSchema => "DROP SCHEMA {0} CASCADE";
