@@ -32,6 +32,18 @@ public class PostgreSqlSyntaxProvider : SqlSyntaxProviderBase<PostgreSqlSyntaxPr
 {
     private const int PostgreSqlMaxIdentifierLength = 63;
 
+    /// <summary>
+    /// Name of the case-insensitive collation applied to every string column, matching the case-insensitive
+    /// comparison, uniqueness and ordering Umbraco expects from SQL Server and SQLite.
+    /// </summary>
+    public const string CaseInsensitiveCollation = "umbraco_ci";
+
+    private const string Collate = $" COLLATE \"{CaseInsensitiveCollation}\"";
+
+    // Nondeterministic ICU collations support LIKE from PostgreSQL 18.
+    private const string CreateCaseInsensitiveCollation =
+        $"CREATE COLLATION IF NOT EXISTS \"{CaseInsensitiveCollation}\" (provider = icu, locale = 'und-u-ks-level2', deterministic = false)";
+
     private readonly IOptions<PostgreSqlOptions> _postgreSqlOptions;
     private readonly ILogger<PostgreSqlSyntaxProvider> _logger;
     private readonly IDictionary<Type, IScalarMapper> _scalarMappers;
@@ -153,7 +165,7 @@ public class PostgreSqlSyntaxProvider : SqlSyntaxProviderBase<PostgreSqlSyntaxPr
     public override IsolationLevel DefaultIsolationLevel => IsolationLevel.ReadCommitted;
 
     /// <inheritdoc />
-    public override string StringLengthUnicodeColumnDefinitionFormat { get; } = "NATIONAL CHARACTER VARYING({0})";
+    public override string StringLengthUnicodeColumnDefinitionFormat { get; } = "VARCHAR({0})" + Collate;
 
     /// <inheritdoc />
     public override string DbProvider => Constants.ProviderName;
@@ -235,7 +247,7 @@ public class PostgreSqlSyntaxProvider : SqlSyntaxProviderBase<PostgreSqlSyntaxPr
     }
 
     /// <inheritdoc />
-    public override string StringColumnDefinition { get; } = "TEXT";
+    public override string StringColumnDefinition { get; } = "TEXT" + Collate;
 
     /// <inheritdoc />
     // public override string CreateForeignKeyConstraint => "ALTER TABLE {0} ADD CONSTRAINT {1} FOREIGN KEY ({2}) REFERENCES {3} ({4}){5}{6}{7}";
@@ -244,7 +256,7 @@ public class PostgreSqlSyntaxProvider : SqlSyntaxProviderBase<PostgreSqlSyntaxPr
     // public override string CreateDefaultConstraint => "ALTER TABLE {0} ALTER COLUMN {3} SET DEFAULT {2}";
 
     /// <inheritdoc />
-    public new string StringLengthColumnDefinitionFormat { get; } = "TEXT";
+    public new string StringLengthColumnDefinitionFormat { get; } = "VARCHAR({0})" + Collate;
 
     /// <inheritdoc/>
     public override string GetWildcardConcat(string concatDefault = "") =>
@@ -401,14 +413,7 @@ public class PostgreSqlSyntaxProvider : SqlSyntaxProviderBase<PostgreSqlSyntaxPr
 
     /// <inheritdoc />
     public override string GetSpecialDbType(SpecialDbType dbType)
-    {
-        if (dbType == SpecialDbType.NCHAR)
-        {
-            return "CHAR";
-        }
-
-        return "TEXT";
-    }
+        => dbType == SpecialDbType.NCHAR ? "CHAR" + Collate : "TEXT" + Collate;
 
     /// <inheritdoc />
     public override string GetColumn(DatabaseType dbType, string tableName, string columnName, string? columnAlias, string? referenceName = null, bool forInsert = false)
@@ -569,11 +574,9 @@ public class PostgreSqlSyntaxProvider : SqlSyntaxProviderBase<PostgreSqlSyntaxPr
     }
 
     /// <inheritdoc />
+    /// <remarks>Also creates the case-insensitive collation the string columns use, if it does not exist yet.</remarks>
     public override string Format(TableDefinition table)
-    {
-        var statement = string.Format(CreateTable, GetQuotedTableName(table.Name), Format(table.Columns));
-        return statement;
-    }
+        => $"{CreateCaseInsensitiveCollation};\n{string.Format(CreateTable, GetQuotedTableName(table.Name), Format(table.Columns))}";
 
     /// <inheritdoc />
     public override string ConvertIntegerToBoolean(int value) => value == 0 ? "false" : "true";
@@ -862,20 +865,20 @@ public class PostgreSqlSyntaxProvider : SqlSyntaxProviderBase<PostgreSqlSyntaxPr
     public override string DeleteConstraint => "ALTER TABLE {0} DROP CONSTRAINT {1} CASCADE";
 
     /// <inheritdoc />
-    public override string ConvertIntegerToOrderableString => "LPAD(CAST({0} AS TEXT), 8, '0')";
+    public override string ConvertIntegerToOrderableString => "LPAD(CAST({0} AS TEXT), 8, '0')" + Collate;
 
     /// <inheritdoc />
-    public override string ConvertDateToOrderableString => "TO_CHAR({0}, 'YYYYMMDDHH24MISS')";
+    public override string ConvertDateToOrderableString => "TO_CHAR({0}, 'YYYYMMDDHH24MISS')" + Collate;
 
     /// <inheritdoc />
-    public override string ConvertDecimalToOrderableString => "LPAD(REPLACE(CAST({0} AS TEXT), '.', ''), 20, '0')";
+    public override string ConvertDecimalToOrderableString => "LPAD(REPLACE(CAST({0} AS TEXT), '.', ''), 20, '0')" + Collate;
 
     /// <inheritdoc />
-    public override string ConvertUniqueIdentifierToString => "CAST({0} AS NATIONAL CHARACTER VARYING(36))";
+    public override string ConvertUniqueIdentifierToString => "CAST({0} AS VARCHAR(36))" + Collate;
 
     /// <inheritdoc />
     public override string GetSpecialDbType(SpecialDbType dbType, int customSize) =>
-        $"{GetSpecialDbType(dbType)}({customSize})";
+        dbType == SpecialDbType.NCHAR ? $"CHAR({customSize}){Collate}" : GetSpecialDbType(dbType);
 
     /// <inheritdoc />
     protected override string FormatCascade(string onWhat, Rule rule)
