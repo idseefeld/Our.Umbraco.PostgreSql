@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project>
+	<!-- Development projects reference the Umbraco source projects and take package versions from here.
+	     The .pack projects and the sample sites keep their own inline or local versions. -->
+	<PropertyGroup Condition="$(MSBuildProjectName.StartsWith('Our.Umbraco.PostgreSql')) And !$(MSBuildProjectName.EndsWith('.pack'))">
+		<ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+	</PropertyGroup>
+
+	<ItemGroup Condition="'$(ManagePackageVersionsCentrally)' == 'true'">
+		<PackageVersion Include="Npgsql" Version="10.0.3" />
+		<PackageVersion Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.3" />
+	</ItemGroup>
+</Project>
