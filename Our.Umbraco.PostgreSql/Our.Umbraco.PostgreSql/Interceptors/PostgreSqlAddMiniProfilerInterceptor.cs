@@ -1,14 +1,17 @@
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
-using Umbraco.Cms.Infrastructure.Persistence;
+using System.Data.Common;
+using NPoco;
+using StackExchange.Profiling;
+using StackExchange.Profiling.Data;
 
 namespace Our.Umbraco.PostgreSql.Interceptors
 {
-    public class PostgreSqlAddMiniProfilerInterceptor : IProviderSpecificInterceptor
+    /// <summary>
+    ///     Wraps PostgreSQL connections with MiniProfiler for performance profiling.
+    /// </summary>
+    public class PostgreSqlAddMiniProfilerInterceptor : PostgreSqlConnectionInterceptor
     {
-        public string ProviderName => Constants.ProviderName;
+        /// <inheritdoc />
+        public override DbConnection OnConnectionOpened(IDatabase database, DbConnection conn)
+            => new ProfiledDbConnection(conn, MiniProfiler.Current);
     }
 }
