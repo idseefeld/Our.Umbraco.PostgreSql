@@ -4,7 +4,6 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Npgsql.EntityFrameworkCore.PostgreSQL.Infrastructure;
 using Npgsql.EntityFrameworkCore.PostgreSQL.Infrastructure.Internal;
-using Our.Umbraco.PostgreSql.EFCore.Interceptors;
 
 namespace Our.Umbraco.PostgreSql.EFCore.Extensions
 {
@@ -32,7 +31,6 @@ namespace Our.Umbraco.PostgreSql.EFCore.Extensions
 
             ((IDbContextOptionsBuilderInfrastructure)optionsBuilder).AddOrUpdateExtension(GetOrCreateExtension(optionsBuilder));
 
-            ConfigureDbCommandInterceptors(optionsBuilder);
 
             ConfigureWarnings(optionsBuilder);
 
@@ -60,7 +58,6 @@ namespace Our.Umbraco.PostgreSql.EFCore.Extensions
             var extension = (NpgsqlOptionsExtension)GetOrCreateExtension(optionsBuilder).WithConnectionString(connectionString);
             ((IDbContextOptionsBuilderInfrastructure)optionsBuilder).AddOrUpdateExtension(extension);
 
-            ConfigureDbCommandInterceptors(optionsBuilder);
 
             ConfigureWarnings(optionsBuilder);
 
@@ -117,7 +114,6 @@ namespace Our.Umbraco.PostgreSql.EFCore.Extensions
             var extension = (NpgsqlOptionsExtension)GetOrCreateExtension(optionsBuilder).WithConnection(connection, contextOwnsConnection);
             ((IDbContextOptionsBuilderInfrastructure)optionsBuilder).AddOrUpdateExtension(extension);
 
-            ConfigureDbCommandInterceptors(optionsBuilder);
 
             ConfigureWarnings(optionsBuilder);
 
@@ -146,7 +142,6 @@ namespace Our.Umbraco.PostgreSql.EFCore.Extensions
             var extension = (NpgsqlOptionsExtension)GetOrCreateExtension(optionsBuilder).WithDataSource(dataSource);
             ((IDbContextOptionsBuilderInfrastructure)optionsBuilder).AddOrUpdateExtension(extension);
 
-            ConfigureDbCommandInterceptors(optionsBuilder);
 
             ConfigureWarnings(optionsBuilder);
 
@@ -271,11 +266,6 @@ namespace Our.Umbraco.PostgreSql.EFCore.Extensions
             => optionsBuilder.Options.FindExtension<PostgreSqlForNpgsqlOptionsExtension>() is { } existing
                 ? existing
                 : new PostgreSqlForNpgsqlOptionsExtension();
-
-        private static void ConfigureDbCommandInterceptors(DbContextOptionsBuilder optionsBuilder)
-        {
-            optionsBuilder.AddInterceptors(new DbCommandInterceptor());
-        }
 
         private static void ConfigureWarnings(DbContextOptionsBuilder optionsBuilder)
         {
