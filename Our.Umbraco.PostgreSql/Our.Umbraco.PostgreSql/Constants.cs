@@ -5,6 +5,7 @@ namespace Our.Umbraco.PostgreSql
     /// </summary>
     public static class Constants
     {
+        [Obsolete("Identifiers are always quoted. Scheduled for removal in the next major version.")]
         public const bool EscapeTableColumAliasNames = true;
 
         /// <summary>

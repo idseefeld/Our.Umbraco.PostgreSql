@@ -26,7 +26,6 @@ namespace Our.Umbraco.PostgreSql.Services;
 
 /// <summary>
 ///     Represents a SqlSyntaxProvider for PostgreSQL.
-///     Update GetUpdatedDatabaseType(), when NPoco supports EscapeTableColumAliasNames for Postgres.
 /// </summary>
 public class PostgreSqlSyntaxProvider : SqlSyntaxProviderBase<PostgreSqlSyntaxProvider>
 {
@@ -277,20 +276,18 @@ public class PostgreSqlSyntaxProvider : SqlSyntaxProviderBase<PostgreSqlSyntaxPr
     /// <inheritdoc />
     public override string GetConcat(params string[] args) => string.Join(" || ", args);
 
-    private readonly string[] SqlKeywords = ["USER", "ORDER", "GROUP", "SELECT", "INSERT", "UPDATE", "DELETE", "TABLE", "COLUMN", "INDEX", "WHERE", "FROM", "JOIN"];
-
-    private string GetQuotedIdentifier(string? identifier)
+    // Umbraco's names are mixed case, which PostgreSQL only preserves when the name is quoted.
+    private static string GetQuotedIdentifier(string? identifier)
     {
         if (string.IsNullOrWhiteSpace(identifier))
         {
             throw new ArgumentNullException(nameof(identifier));
         }
 
-        // var optionsValue = _postgreSqlOptions?.Value;
-        // var escapeTableColumAliasNames =optionsValue?.EscapeTableColumAliasNames ?? true;
-        var rVal = Constants.EscapeTableColumAliasNames || SqlKeywords.InvariantContains(identifier) ? $"\"{identifier}\"" : $"{identifier}";
-        return rVal;
+        return QuoteIdentifier(identifier);
     }
+
+    internal static string QuoteIdentifier(string identifier) => $"\"{identifier.Replace("\"", "\"\"")}\"";
 
     /// <inheritdoc />
     public override string GetQuotedTableName(string? tableName) => GetQuotedIdentifier(tableName);
