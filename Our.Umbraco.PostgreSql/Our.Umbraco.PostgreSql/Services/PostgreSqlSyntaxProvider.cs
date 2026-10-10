@@ -177,15 +177,6 @@ public class PostgreSqlSyntaxProvider : SqlSyntaxProviderBase<PostgreSqlSyntaxPr
     /// <inheritdoc />
     public override string StringColumnDefinition { get; } = "TEXT" + Collate;
 
-    /// <inheritdoc />
-    // public override string CreateForeignKeyConstraint => "ALTER TABLE {0} ADD CONSTRAINT {1} FOREIGN KEY ({2}) REFERENCES {3} ({4}){5}{6}{7}";
-
-    /// <inheritdoc />
-    // public override string CreateDefaultConstraint => "ALTER TABLE {0} ALTER COLUMN {3} SET DEFAULT {2}";
-
-    /// <inheritdoc />
-    public new string StringLengthColumnDefinitionFormat { get; } = "VARCHAR({0})" + Collate;
-
     /// <inheritdoc/>
     public override string GetWildcardConcat(string concatDefault = "") =>
         base.GetWildcardConcat(concatDefault);
@@ -263,13 +254,6 @@ public class PostgreSqlSyntaxProvider : SqlSyntaxProviderBase<PostgreSqlSyntaxPr
     /// <inheritdoc />
     public override string GetStringColumnWildcardComparison(string column, int paramIndex, TextColumnType columnType)
     {
-        //var pathRegex = new Regex(@"\W\W?path\W?", RegexOptions.IgnoreCase | RegexOptions.Singleline | RegexOptions.Compiled);
-        //if (pathRegex.IsMatch(column))
-        //{
-        //    // For path comparisons, use case-sensitive matching
-        //    return $"{column}::text LIKE @{paramIndex}";
-        //}
-
         return $"UPPER({column}::text) LIKE UPPER(@{paramIndex})";
     }
 
