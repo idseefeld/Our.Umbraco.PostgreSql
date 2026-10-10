@@ -742,13 +742,13 @@ public class PostgreSqlSyntaxProvider : SqlSyntaxProviderBase<PostgreSqlSyntaxPr
     public override string CreateTable => "CREATE TABLE {0} ({1})";
 
     /// <inheritdoc />
-    public override string DropTable => "DROP TABLE {0} CASCADE";
+    public override string DropTable => "DROP TABLE {0}";
 
     /// <inheritdoc />
     public override string AddColumn => "ALTER TABLE {0} ADD COLUMN {1}";
 
     /// <inheritdoc />
-    public override string DropColumn => "ALTER TABLE {0} DROP COLUMN {1} CASCADE";
+    public override string DropColumn => "ALTER TABLE {0} DROP COLUMN {1}";
 
     /// <inheritdoc />
     public override string AlterColumn => "ALTER TABLE {0} ALTER COLUMN {1}";
@@ -766,13 +766,13 @@ public class PostgreSqlSyntaxProvider : SqlSyntaxProviderBase<PostgreSqlSyntaxPr
     public override string AlterSchema => "ALTER TABLE {1}.{2} SET SCHEMA {0}";
 
     /// <inheritdoc />
-    public override string DropSchema => "DROP SCHEMA {0} CASCADE";
+    public override string DropSchema => "DROP SCHEMA {0}";
 
     /// <inheritdoc />
     public override string CreateIndex => "CREATE {0} INDEX {2} ON {3} ({4}){5}";
 
     /// <inheritdoc />
-    public override string DropIndex => "DROP INDEX {0} CASCADE";
+    public override string DropIndex => "DROP INDEX {0}";
 
     /// <inheritdoc />
     public override string InsertData => "INSERT INTO {0} ({1}) VALUES ({2})";
@@ -784,13 +784,13 @@ public class PostgreSqlSyntaxProvider : SqlSyntaxProviderBase<PostgreSqlSyntaxPr
     public override string DeleteData => "DELETE FROM {0} WHERE {1}";
 
     /// <inheritdoc />
-    public override string TruncateTable => "TRUNCATE TABLE {0} CASCADE";
+    public override string TruncateTable => "TRUNCATE TABLE {0}";
 
     /// <inheritdoc />
     private string CreateConstraintInline => "CONSTRAINT {1} {2} ({3})";
 
     /// <inheritdoc />
-    public override string DeleteConstraint => "ALTER TABLE {0} DROP CONSTRAINT {1} CASCADE";
+    public override string DeleteConstraint => "ALTER TABLE {0} DROP CONSTRAINT {1}";
 
     /// <inheritdoc />
     public override string ConvertIntegerToOrderableString => "LPAD(CAST({0} AS TEXT), 8, '0')" + Collate;
