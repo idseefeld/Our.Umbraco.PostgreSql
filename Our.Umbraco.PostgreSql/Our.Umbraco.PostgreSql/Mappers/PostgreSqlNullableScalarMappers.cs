@@ -1,69 +1,39 @@
 using System;
-using System.Collections.Generic;
-using System.Text;
+using System.Globalization;
 using Umbraco.Cms.Infrastructure.Persistence;
 
 namespace Our.Umbraco.PostgreSql.Mappers
 {
     public class PostgreSqlNullableGuidScalarMapper : ScalarMapper<Guid?>
     {
-        protected override Guid? Map(object? value)
+        protected override Guid? Map(object? value) => value switch
         {
-            if (value is null || value == DBNull.Value)
-            {
-                return default;
-            }
-
-            try
-            {
-                return Guid.TryParse($"{value}", out Guid result)
-                      ? result
-                      : default(Guid?);
-            }
-            catch (Exception)
-            {
-                throw;
-            }
-        }
+            null or DBNull => default,
+            Guid guid => guid,
+            _ => Guid.TryParse($"{value}", out Guid result) ? result : default(Guid?),
+        };
     }
 
     public class PostgreSqlNullableDateTimeScalarMapper : ScalarMapper<DateTime?>
     {
-        protected override DateTime? Map(object value)
+        protected override DateTime? Map(object value) => value switch
         {
-            if (value is null || value == DBNull.Value)
-            { return default; }
-
-            if (value is DateTime dt)
-            { return dt; }
-
-            // PostgreSQL Npgsql returns timestamp as DateTime or string, depending on mapping
-            if (value is string s && DateTime.TryParse(s, out DateTime parsed))
-            { return parsed; }
-
-            throw new InvalidCastException($"Cannot convert value '{value}' of type '{value.GetType()}' to DateTime.");
-        }
+            null or DBNull => default,
+            DateTime dateTime => dateTime,
+            DateTimeOffset dateTimeOffset => dateTimeOffset.UtcDateTime,
+            string text => DateTime.Parse(text, CultureInfo.InvariantCulture),
+            _ => throw new InvalidCastException($"Cannot convert value '{value}' of type '{value.GetType()}' to DateTime."),
+        };
     }
 
     public class PostgreSqlNullableLongScalarMapper : ScalarMapper<long?>
     {
-        protected override long? Map(object? value)
+        protected override long? Map(object? value) => value switch
         {
-            if (value is null || value == DBNull.Value)
-            {
-                return default;
-            }
-
-            try
-            {
-                return long.TryParse($"{value}", out long result)
-                      ? result
-                      : default(long?);
-            }
-            catch (Exception)
-            {
-                throw;
-            }
-        }
+            null or DBNull => default,
+            long number => number,
+            int number => number,
+            _ => long.TryParse(Convert.ToString(value, CultureInfo.InvariantCulture), NumberStyles.Integer, CultureInfo.InvariantCulture, out long result) ? result : default(long?),
+        };
     }
 }

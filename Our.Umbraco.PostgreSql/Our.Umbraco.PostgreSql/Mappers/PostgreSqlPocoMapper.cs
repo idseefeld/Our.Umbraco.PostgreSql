@@ -2,58 +2,28 @@ using NPoco;
 using Our.Umbraco.PostgreSql.Services;
 using System;
 using System.Data.Common;
-using System.Reflection;
-using Umbraco.Cms.Core.Mapping;
-using Umbraco.Extensions;
+using System.Globalization;
 
 namespace Our.Umbraco.PostgreSql.Mappers
 {
     public class PostgreSqlPocoMapper(IEnumerable<IPostgreSqlFixService> fixServices) : DefaultMapper
     {
-        public override Func<object, object> GetFromDbConverter(MemberInfo destMemberInfo, Type sourceType)
-        {
-            var destName = destMemberInfo.DeclaringType?.Name;
-            var sourceName = sourceType.Name;
-
-            return base.GetFromDbConverter(destMemberInfo, sourceType);
-        }
-
         public override Func<object, object?> GetFromDbConverter(Type destType, Type sourceType)
         {
-            var destName = destType.Name;
-            var sourceName = sourceType.Name;
-
             if (destType == typeof(long))
             {
-                return value =>
-                {
-                    var result = long.Parse($"{value}");
-                    return result;
-                };
+                return value => Convert.ToInt64(value, CultureInfo.InvariantCulture);
             }
 
             if (destType == typeof(Guid))
             {
-                return value =>
-                {
-                    var result = Guid.Parse($"{value}");
-                    return result;
-                };
+                return value => value is Guid guid ? guid : Guid.Parse($"{value}");
             }
 
             if (destType == typeof(Guid?))
             {
-                return value =>
-                {
-                    if (Guid.TryParse($"{value}", out Guid result))
-                    {
-                        return result;
-                    }
-
-                    return default(Guid?);
-                };
+                return value => value is Guid guid ? guid : Guid.TryParse($"{value}", out Guid result) ? result : default(Guid?);
             }
-
 
             if (IsDateOnlyType(destType))
             {
@@ -67,37 +37,43 @@ namespace Our.Umbraco.PostgreSql.Mappers
 
             if (destType == typeof(DateTime))
             {
-                return value =>
-                {
-                    if (value is DateTime result)
-                    {
-                        return result;
-                    }
-
-                    return default(DateTime);
-                };
+                return value => ConvertToDateTime(value);
             }
 
             if (destType == typeof(DateTime?))
             {
-                return value =>
-                {
-                    if (value == null)
-                    {
-                        return default(DateTime?);
-                    }
-
-                    if (value is DateTime result)
-                    {
-                        return result;
-                    }
-
-                    return value;
-                };
+                return value => value is null ? default(DateTime?) : ConvertToDateTime(value);
             }
 
             return base.GetFromDbConverter(destType, sourceType);
         }
+
+        public override Func<object, object> GetParameterConverter(DbCommand dbCommand, Type sourceType)
+        {
+            Func<object, object> rVal = base.GetParameterConverter(dbCommand, sourceType);
+
+            if (rVal == null)
+            {
+                foreach (var fixService in fixServices)
+                {
+                    rVal = fixService.GetParameterConverter(dbCommand, sourceType);
+                    if (rVal != null)
+                    {
+                        break;
+                    }
+                }
+            }
+
+            return rVal ?? (value => value is DateTime dateTime ? ToUniversalTime(dateTime) : value);
+        }
+
+        // Npgsql only writes UTC values to timestamptz columns. Umbraco stores UTC, so a value without a kind is taken as UTC.
+        private static DateTime ToUniversalTime(DateTime value) => value.Kind switch
+        {
+            DateTimeKind.Utc => value,
+            DateTimeKind.Local => value.ToUniversalTime(),
+            _ => DateTime.SpecifyKind(value, DateTimeKind.Utc),
+        };
 
         private static bool IsDateOnlyType(Type type) =>
             type == typeof(DateOnly) || type == typeof(DateOnly?);
@@ -107,6 +83,14 @@ namespace Our.Umbraco.PostgreSql.Mappers
 
         private static bool IsNullableType(Type type) =>
             Nullable.GetUnderlyingType(type) != null;
+
+        private static DateTime ConvertToDateTime(object value) => value switch
+        {
+            DateTime dateTime => dateTime,
+            DateTimeOffset dateTimeOffset => dateTimeOffset.UtcDateTime,
+            DateOnly dateOnly => dateOnly.ToDateTime(TimeOnly.MinValue),
+            _ => Convert.ToDateTime(value, CultureInfo.InvariantCulture),
+        };
 
         private static object? ConvertToDateOnly(object? value, bool isNullable)
         {
@@ -120,7 +104,7 @@ namespace Our.Umbraco.PostgreSql.Mappers
                 return DateOnly.FromDateTime(dt);
             }
 
-            return DateOnly.Parse(value.ToString()!);
+            return DateOnly.Parse(value.ToString()!, CultureInfo.InvariantCulture);
         }
 
         private static object? ConvertToTimeOnly(object? value, bool isNullable)
@@ -135,57 +119,7 @@ namespace Our.Umbraco.PostgreSql.Mappers
                 return TimeOnly.FromDateTime(dt);
             }
 
-            return TimeOnly.Parse(value.ToString()!);
-        }
-
-        public override Func<object, object> GetToDbConverter(Type destType, MemberInfo sourceMemberInfo)
-        {
-            var destName = destType.Name;
-            var sourceName = sourceMemberInfo.Name;
-
-            var rVal = base.GetToDbConverter(destType, sourceMemberInfo);
-            if (sourceMemberInfo.Name.InvariantContains("date"))
-            {
-
-            }
-
-            return rVal;
-        }
-
-        public override Func<object, object> GetParameterConverter(DbCommand dbCommand, Type sourceType)
-        {
-            var sourceName = sourceType.Name;
-
-            Func<object, object> rVal = base.GetParameterConverter(dbCommand, sourceType);
-            if (dbCommand.CommandText != null && dbCommand.CommandText.Contains("parentID"))
-            {
-                dbCommand.CommandText.Replace("parentID", "parentId");
-            }
-
-            if (rVal == null)
-            {
-                foreach (var fixService in fixServices)
-                {
-                    rVal = fixService.GetParameterConverter(dbCommand, sourceType);
-                    if (rVal != null)
-                    {
-                        break;
-                    }
-                }
-            }
-
-            return rVal ?? (value =>
-            {
-                if (value is DateTime dt && dt.Kind != DateTimeKind.Utc)
-                {
-                    // PostgreSQL Npgsql expects DateTime to be in UTC
-                    DateTime rVas = dt.Kind == DateTimeKind.Local
-                        ? dt.ToUniversalTime()
-                        : dt.ToLocalTime().ToUniversalTime();
-                    return rVas;
-                }
-                return value;
-            });
+            return TimeOnly.Parse(value.ToString()!, CultureInfo.InvariantCulture);
         }
     }
 }
