@@ -111,11 +111,19 @@ namespace Our.Umbraco.PostgreSql.Services
 
         public override void Prepare() => Inner.Prepare();
 
-        private T Execute<T>(Func<T> f) =>
-            _cmdRetryPolicy.ExecuteAction(() =>
+        private T Execute<T>(Func<T> f)
+        {
+            // A failed statement aborts the whole transaction, so only statements outside a transaction can be retried.
+            if (Inner.Transaction is not null)
+            {
+                return f();
+            }
+
+            return _cmdRetryPolicy.ExecuteAction(() =>
             {
                 _connection.Ensure();
                 return f();
             })!;
+        }
     }
 }
