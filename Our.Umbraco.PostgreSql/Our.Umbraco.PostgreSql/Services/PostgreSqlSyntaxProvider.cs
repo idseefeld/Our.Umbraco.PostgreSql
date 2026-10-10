@@ -793,13 +793,19 @@ public class PostgreSqlSyntaxProvider : SqlSyntaxProviderBase<PostgreSqlSyntaxPr
     public override string DeleteConstraint => "ALTER TABLE {0} DROP CONSTRAINT {1}";
 
     /// <inheritdoc />
-    public override string ConvertIntegerToOrderableString => "LPAD(CAST({0} AS TEXT), 8, '0')" + Collate;
+    /// <remarks>Offsets the value into the non-negative range so every integer has the same number of digits.</remarks>
+    public override string ConvertIntegerToOrderableString => "LPAD(CAST(CAST({0} AS BIGINT) + 2147483648 AS TEXT), 10, '0')" + Collate;
 
     /// <inheritdoc />
-    public override string ConvertDateToOrderableString => "TO_CHAR({0}, 'YYYYMMDDHH24MISS')" + Collate;
+    /// <remarks>Formats the instant in UTC, so the order does not depend on the session time zone.</remarks>
+    public override string ConvertDateToOrderableString => "TO_CHAR({0} AT TIME ZONE 'UTC', 'YYYYMMDDHH24MISSUS')" + Collate;
 
     /// <inheritdoc />
-    public override string ConvertDecimalToOrderableString => "LPAD(REPLACE(CAST({0} AS TEXT), '.', ''), 20, '0')" + Collate;
+    /// <remarks>
+    ///     Offsets the value into the non-negative range and formats it with a fixed number of digits on both sides of
+    ///     the decimal point, which covers the default decimal column definition.
+    /// </remarks>
+    public override string ConvertDecimalToOrderableString => "TO_CHAR({0} + 100000000000, 'FM000000000000.000000000')" + Collate;
 
     /// <inheritdoc />
     public override string ConvertUniqueIdentifierToString => "CAST({0} AS VARCHAR(36))" + Collate;
