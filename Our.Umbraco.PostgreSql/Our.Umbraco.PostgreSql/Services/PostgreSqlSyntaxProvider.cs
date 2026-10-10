@@ -600,9 +600,15 @@ public class PostgreSqlSyntaxProvider : SqlSyntaxProviderBase<PostgreSqlSyntaxPr
             ? string.Join(",", index.Columns.Select(x => GetQuotedColumnName(x.Name)))
             : GetQuotedColumnName(index.ColumnName);
 
+#if UMBRACO_SOURCE
         var includeColumns = index.IncludeColumns?.Any() ?? false
             ? $" INCLUDE ({string.Join(",", index.IncludeColumns.Select(x => GetQuotedColumnName(x.Name)))})"
             : string.Empty;
+#else
+        // Released Umbraco versions can name an included column with a different case than the table declares it,
+        // which PostgreSQL rejects for quoted identifiers. Without included columns the index is still valid.
+        var includeColumns = string.Empty;
+#endif
 
         return string.Format(
             CreateIndex,
