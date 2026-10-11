@@ -1,5 +1,6 @@
 using System;
 using System.Data.Common;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using NPoco;
@@ -102,6 +103,19 @@ public class UmbracoPostgreSQLDatabaseType(IPackagesService packagesService) : D
         return primaryKeyName;
     }
 
+    // A POCO that declares no primary key still gets NPoco's default key name, which its table may not have.
+    // Returning a column that doesn't exist fails the insert, where SQL Server and SQLite just report no identity.
+    private static bool DeclaresColumn(IDatabase db, object? poco, string columnName)
+    {
+        if (poco is null or System.Collections.IDictionary)
+        {
+            return true;
+        }
+
+        PocoData pocoData = db.PocoDataFactory.ForType(poco.GetType());
+        return pocoData.Columns.Values.Any(column => string.Equals(column.ColumnName, columnName, StringComparison.OrdinalIgnoreCase));
+    }
+
     private void AdjustSqlInsertCommandText(DbCommand cmd, string primaryKeyName)
     {
         cmd.CommandText += $" returning {EscapeSqlIdentifier(primaryKeyName)} as id";
@@ -112,7 +126,7 @@ public class UmbracoPostgreSQLDatabaseType(IPackagesService packagesService) : D
     {
         var normalizedPrimaryKey = NormalizePrimaryKeyName(primaryKeyName);
 
-        if (normalizedPrimaryKey != null)
+        if (normalizedPrimaryKey != null && DeclaresColumn(db, poco, primaryKeyName))
         {
             AdjustSqlInsertCommandText(cmd.FixCommanText(packagesService), normalizedPrimaryKey);
             return ((IDatabaseHelpers)db).ExecuteScalarHelper(cmd.FixCommanText(packagesService));
@@ -129,7 +143,7 @@ public class UmbracoPostgreSQLDatabaseType(IPackagesService packagesService) : D
     {
         var normalizedPrimaryKey = NormalizePrimaryKeyName(primaryKeyName);
 
-        if (normalizedPrimaryKey != null)
+        if (normalizedPrimaryKey != null && DeclaresColumn(db, poco, primaryKeyName))
         {
             AdjustSqlInsertCommandText(cmd, normalizedPrimaryKey);
             return await ((IDatabaseHelpers)db).ExecuteScalarHelperAsync(cmd.FixCommanText(packagesService), cancellationToken).ConfigureAwait(false);
