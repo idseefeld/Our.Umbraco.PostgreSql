@@ -41,6 +41,10 @@ The connection strings can also be passed with `--source` and `--target`. The en
 | `--overwrite` | Allow a copy into a database that already has documents. |
 | `--allow-version-mismatch` | Copy even if the databases are at different Umbraco migration states. |
 
+When a connection fails, the tool prints the settings it used (the password only as its length), whether each address of the host answers on the port, every error in the chain, and the likely cause.
+
+For a SQL Server container reached through WSL or Docker Desktop, write `Server=127.0.0.1,1433`, not `localhost`. `localhost` also resolves to `::1`, and the relay accepts that IPv6 connection without forwarding it, so the connection times out (error 258).
+
 To use a schema other than `public`, create it and select it with `Search Path=<schema>` in the target connection string. The site must then use the same connection string.
 
 ## Before you run it

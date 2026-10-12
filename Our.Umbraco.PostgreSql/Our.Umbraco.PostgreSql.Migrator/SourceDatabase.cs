@@ -22,15 +22,20 @@ internal sealed class SourceDatabase : IAsyncDisposable
 
     public static async Task<SourceDatabase> OpenAsync(string connectionString, string schema)
     {
-        var connection = new SqlConnection(connectionString);
+        SqlConnection? connection = null;
         try
         {
+            connection = new SqlConnection(connectionString);
             await connection.OpenAsync();
         }
         catch (Exception exception)
         {
-            await connection.DisposeAsync();
-            throw new MigratorException($"Cannot connect to the SQL Server database: {exception.Message}", exception);
+            if (connection is not null)
+            {
+                await connection.DisposeAsync();
+            }
+
+            throw await ConnectionDiagnostics.SqlServerFailureAsync(connectionString, exception);
         }
 
         return new SourceDatabase(connection, schema);

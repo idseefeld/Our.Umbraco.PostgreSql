@@ -21,15 +21,20 @@ internal sealed class TargetDatabase : IAsyncDisposable
 
     public static async Task<TargetDatabase> OpenAsync(string connectionString)
     {
-        var connection = new NpgsqlConnection(connectionString);
+        NpgsqlConnection? connection = null;
         try
         {
+            connection = new NpgsqlConnection(connectionString);
             await connection.OpenAsync();
         }
         catch (Exception exception)
         {
-            await connection.DisposeAsync();
-            throw new MigratorException($"Cannot connect to the PostgreSQL database: {exception.Message}", exception);
+            if (connection is not null)
+            {
+                await connection.DisposeAsync();
+            }
+
+            throw await ConnectionDiagnostics.PostgreSqlFailureAsync(connectionString, exception);
         }
 
         await using var command = new NpgsqlCommand("SELECT current_schema()", connection);
@@ -47,7 +52,16 @@ internal sealed class TargetDatabase : IAsyncDisposable
     /// </summary>
     public static async Task<bool> DatabaseExistsAsync(string connectionString)
     {
-        var builder = new NpgsqlConnectionStringBuilder(connectionString);
+        NpgsqlConnectionStringBuilder builder;
+        try
+        {
+            builder = new NpgsqlConnectionStringBuilder(connectionString);
+        }
+        catch (Exception exception)
+        {
+            throw await ConnectionDiagnostics.PostgreSqlFailureAsync(connectionString, exception);
+        }
+
         var database = builder.Database;
         builder.Database = "postgres";
         await using var connection = new NpgsqlConnection(builder.ConnectionString);
@@ -57,7 +71,7 @@ internal sealed class TargetDatabase : IAsyncDisposable
         }
         catch (Exception exception)
         {
-            throw new MigratorException($"Cannot connect to the PostgreSQL server: {exception.Message}", exception);
+            throw await ConnectionDiagnostics.PostgreSqlFailureAsync(connectionString, exception, databaseOverride: "postgres");
         }
 
         await using var command = new NpgsqlCommand("SELECT 1 FROM pg_database WHERE datname = @name", connection);

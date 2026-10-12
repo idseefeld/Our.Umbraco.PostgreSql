@@ -36,13 +36,15 @@ catch (MigratorException exception)
 
 static async Task<int> CheckAsync(MigratorOptions options)
 {
+    await using SourceDatabase source = await SourceDatabase.OpenAsync(options.SourceConnectionString!, options.SourceSchema);
+    Console.WriteLine($"Connected to SQL Server: {source.Description}.");
+
     if (!await TargetDatabase.DatabaseExistsAsync(options.TargetConnectionString!))
     {
-        Console.WriteLine("The PostgreSQL database doesn't exist yet. The 'schema' command creates it; run 'check' again afterwards.");
+        Console.WriteLine("The PostgreSQL server answers, but the database doesn't exist yet. The 'schema' command creates it; run 'check' again afterwards.");
         return 1;
     }
 
-    await using SourceDatabase source = await SourceDatabase.OpenAsync(options.SourceConnectionString!, options.SourceSchema);
     await using TargetDatabase target = await TargetDatabase.OpenAsync(options.TargetConnectionString!);
     CopyPlan plan = await CopyPlan.CreateAsync(source, target, options);
 
