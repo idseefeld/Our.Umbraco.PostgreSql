@@ -1,0 +1,43 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <!-- A site built entirely from source: Umbraco from the checkout at $(UmbracoRepositoryRoot) and the development provider projects.
+       Use it to run the provider together with core changes that are not released yet. The released-package sample is Umbraco18.www. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+    <ManagePackageVersionsCentrally>false</ManagePackageVersionsCentrally>
+    <CompressionEnabled>false</CompressionEnabled>
+    <!-- Templates are compiled at runtime (ModelsMode InMemoryAuto). -->
+    <RazorCompileOnBuild>false</RazorCompileOnBuild>
+    <RazorCompileOnPublish>false</RazorCompileOnPublish>
+    <CopyRazorGenerateFilesToPublishDirectory>true</CopyRazorGenerateFilesToPublishDirectory>
+  </PropertyGroup>
+
+  <!-- What the Umbraco.Cms package would bring in through buildTransitive. -->
+  <Import Project="$(UmbracoRepositoryRoot)src\Umbraco.Cms.Targets\buildTransitive\Umbraco.Cms.Targets.props" />
+  <Import Project="$(UmbracoRepositoryRoot)src\Umbraco.Cms.Targets\buildTransitive\Umbraco.Cms.Targets.targets" />
+
+  <ItemGroup>
+    <ProjectReference Include="$(UmbracoRepositoryRoot)src\Umbraco.Cms\Umbraco.Cms.csproj" />
+    <ProjectReference Include="$(UmbracoRepositoryRoot)src\Umbraco.Cms.DevelopmentMode.Backoffice\Umbraco.Cms.DevelopmentMode.Backoffice.csproj" />
+    <ProjectReference Include="..\Our.Umbraco.PostgreSql\Our.Umbraco.PostgreSql.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- App-local ICU, as in Umbraco's own site, so .NET string comparison matches on every platform. -->
+    <PackageReference Include="Microsoft.ICU.ICU4C.Runtime" Version="72.1.0.3" />
+    <RuntimeHostConfigurationOption Include="System.Globalization.AppLocalIcu" Value="72.1.0.3" Condition="$(RuntimeIdentifier.StartsWith('linux')) or $(RuntimeIdentifier.StartsWith('win')) or ('$(RuntimeIdentifier)' == '' and !$([MSBuild]::IsOSPlatform('osx')))" />
+  </ItemGroup>
+
+  <!-- Demo content (document types, templates, media and pages), installed on first start: build with -p:WithStarterKit=true. -->
+  <ItemGroup Condition="'$(WithStarterKit)' == 'true'">
+    <PackageReference Include="Umbraco.TheStarterKit" Version="18.0.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The transitive pins of Umbraco's Directory.Packages.props don't reach a project outside the checkout; Umbraco.Web.UI repeats them the same way. -->
+    <PackageReference Include="Microsoft.OpenApi" Version="2.12.2" />
+    <PackageReference Include="SQLitePCLRaw.lib.e_sqlite3" Version="2.1.13" />
+  </ItemGroup>
+</Project>
