@@ -28,6 +28,10 @@ internal sealed class MigratorOptions
 
     public bool AllowVersionMismatch { get; private init; }
 
+    public bool Wipe { get; private init; }
+
+    public bool Yes { get; private init; }
+
     public static string Usage =>
         """
         Copies an Umbraco database from SQL Server to PostgreSQL.
@@ -39,7 +43,10 @@ internal sealed class MigratorOptions
           schema    Create the Umbraco schema in the PostgreSQL database (Umbraco's unattended install).
                     The database is created if it doesn't exist. Does nothing if Umbraco is already installed there.
           copy      Copy every table from SQL Server into the PostgreSQL database, replacing its rows.
+                    It runs in one transaction: when it fails, the PostgreSQL database is left as it was.
           migrate   schema, then copy.
+          wipe      Remove every table, view and sequence in the PostgreSQL schema, and the provider's collation,
+                    so that 'migrate' starts from scratch. Lists what it would remove unless --yes is given.
 
         Options:
           --source <connection string>   SQL Server database to read (or set UMBRACO_PG_MIGRATE_SOURCE).
@@ -49,6 +56,8 @@ internal sealed class MigratorOptions
           --exclude <table>[,<table>...] Tables not to copy, in addition to __EFMigrationsHistory.
           --overwrite                    Allow copy into a database that already has content.
           --allow-version-mismatch       Copy even if the two databases are at different Umbraco migration states.
+          --wipe                         With migrate: wipe the PostgreSQL schema first (needs --yes).
+          --yes                          Confirm wipe or --wipe.
 
         Stop the site that uses the SQL Server database first: rows written during the copy may be missed.
         """;
@@ -65,6 +74,8 @@ internal sealed class MigratorOptions
         var sourceSchema = "dbo";
         var overwrite = false;
         var allowVersionMismatch = false;
+        var wipe = false;
+        var yes = false;
         var excluded = new List<string>();
 
         for (var i = 1; i < args.Length; i++)
@@ -89,13 +100,19 @@ internal sealed class MigratorOptions
                 case "--allow-version-mismatch":
                     allowVersionMismatch = true;
                     break;
+                case "--wipe":
+                    wipe = true;
+                    break;
+                case "--yes":
+                    yes = true;
+                    break;
                 default:
                     throw new MigratorException($"Unknown option '{args[i]}'. Run with --help for the list of options.");
             }
         }
 
         var command = args[0].ToLowerInvariant();
-        if (command is not ("check" or "schema" or "copy" or "migrate"))
+        if (command is not ("check" or "schema" or "copy" or "migrate" or "wipe"))
         {
             throw new MigratorException($"Unknown command '{args[0]}'. Run with --help for the list of commands.");
         }
@@ -105,7 +122,12 @@ internal sealed class MigratorOptions
             throw new MigratorException($"The PostgreSQL connection string is missing: use --target or set {TargetVariable}.");
         }
 
-        if (command != "schema" && string.IsNullOrWhiteSpace(source))
+        if (wipe && command != "migrate")
+        {
+            throw new MigratorException("--wipe only applies to migrate. To wipe on its own, use the wipe command.");
+        }
+
+        if (command is not ("schema" or "wipe") && string.IsNullOrWhiteSpace(source))
         {
             throw new MigratorException($"The SQL Server connection string is missing: use --source or set {SourceVariable}.");
         }
@@ -118,6 +140,8 @@ internal sealed class MigratorOptions
             SourceSchema = sourceSchema,
             Overwrite = overwrite,
             AllowVersionMismatch = allowVersionMismatch,
+            Wipe = wipe,
+            Yes = yes,
         };
         options.ExcludedTables.UnionWith(excluded);
         return options;

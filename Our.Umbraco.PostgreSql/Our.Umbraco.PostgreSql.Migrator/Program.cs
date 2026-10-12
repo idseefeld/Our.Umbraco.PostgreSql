@@ -21,8 +21,15 @@ try
         case "copy":
             return await CopyAsync(options);
         case "migrate":
+            if (options.Wipe && !await WipeAsync(options))
+            {
+                return 1;
+            }
+
             await SchemaAsync(options);
             return await CopyAsync(options);
+        case "wipe":
+            return await WipeAsync(options) ? 0 : 1;
     }
 
     return 1;
@@ -129,6 +136,40 @@ static async Task<int> CopyAsync(MigratorOptions options)
         : $"Done in {stopwatch.Elapsed.TotalSeconds:F0} s, but {mismatches} tables differ in row count.");
     Console.WriteLine("Next: point the site at PostgreSQL, copy its media files, and start it. Umbraco rebuilds its search indexes on start.");
     return mismatches == 0 ? 0 : 1;
+}
+
+static async Task<bool> WipeAsync(MigratorOptions options)
+{
+    if (!await TargetDatabase.DatabaseExistsAsync(options.TargetConnectionString!))
+    {
+        Console.WriteLine("The PostgreSQL database doesn't exist; there is nothing to wipe.");
+        return true;
+    }
+
+    await using TargetDatabase target = await TargetDatabase.OpenAsync(options.TargetConnectionString!);
+    IReadOnlyList<(string Kind, string Name)> objects = await target.GetWipeListAsync();
+    if (objects.Count == 0)
+    {
+        Console.WriteLine($"{target.Description} is already empty.");
+        return true;
+    }
+
+    var summary = string.Join(", ", objects.GroupBy(x => x.Kind).Select(x => $"{x.Count()} {x.Key.ToLowerInvariant()}{(x.Count() > 1 ? "s" : string.Empty)}"));
+    if (!options.Yes)
+    {
+        Console.WriteLine($"Wiping {target.Description} would remove {summary}:");
+        foreach ((string kind, string name) in objects)
+        {
+            Console.WriteLine($"  {kind,-18} {name}");
+        }
+
+        Console.Error.WriteLine("Nothing was removed. Run again with --yes to remove them.");
+        return false;
+    }
+
+    await target.WipeAsync(objects);
+    Console.WriteLine($"Wiped {target.Description}: removed {summary}.");
+    return true;
 }
 
 static void PrintIssues(CopyPlan plan)

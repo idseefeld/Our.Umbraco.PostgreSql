@@ -32,7 +32,8 @@ The connection strings can also be passed with `--source` and `--target`. The en
 | `check` | Reports the tables, row counts and anything that stops or limits a copy. Writes nothing. Needs the PostgreSQL schema to exist. |
 | `schema` | Creates the PostgreSQL database if it doesn't exist, then installs the Umbraco schema. Does nothing if Umbraco is already installed there. |
 | `copy` | Copies the data into an existing Umbraco schema. |
-| `migrate` | `schema`, then `copy`. |
+| `migrate` | `schema`, then `copy`. With `--wipe --yes`, wipes the target schema first. |
+| `wipe` | Removes every table, view and sequence in the target schema, and the provider's `umbraco_ci` collation, so that `migrate` starts from scratch. The schema itself and other kinds of objects stay. Without `--yes` it only lists what it would remove. |
 
 | Option | Meaning |
 |---|---|
@@ -40,6 +41,8 @@ The connection strings can also be passed with `--source` and `--target`. The en
 | `--exclude <t1,t2>` | Tables not to copy. `__EFMigrationsHistory` is never copied: EF Core keeps its history per provider. |
 | `--overwrite` | Allow a copy into a database that already has documents. |
 | `--allow-version-mismatch` | Copy even if the databases are at different Umbraco migration states. |
+| `--wipe` | With `migrate`: run `wipe` first. |
+| `--yes` | Confirm `wipe` or `--wipe`. |
 
 When a connection fails, the tool prints the settings it used (the password only as its length), whether each address of the host answers on the port, every error in the chain, and the likely cause.
 
@@ -55,7 +58,7 @@ To use a schema other than `public`, create it and select it with `Search Path=<
 
 ## What the copy does
 
-- All of it happens in one PostgreSQL transaction. If anything fails, nothing is written.
+- All of it happens in one PostgreSQL transaction. If anything fails, nothing is written, so `copy` can simply be run again. Use `wipe` when the schema itself has to be recreated, for example after a provider fix.
 - Foreign keys are dropped for the copy and recreated afterwards, which checks every copied row once. A row that breaks one is reported by constraint.
 - Identity sequences are moved past the copied ids, so new content gets fresh ids.
 - Dates are taken as UTC, which is how Umbraco stores them.

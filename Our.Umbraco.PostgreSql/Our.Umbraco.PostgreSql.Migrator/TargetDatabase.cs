@@ -189,6 +189,61 @@ internal sealed class TargetDatabase : IAsyncDisposable
         return columns;
     }
 
+    /// <summary>
+    /// Lists what <see cref="WipeAsync"/> removes: every table, view and sequence in the schema, and the provider's collation.
+    /// </summary>
+    public async Task<IReadOnlyList<(string Kind, string Name)>> GetWipeListAsync()
+    {
+        var objects = new List<(string, string)>();
+        await using NpgsqlCommand command = Command(
+            """
+            SELECT CASE c.relkind WHEN 'r' THEN 'TABLE' WHEN 'p' THEN 'TABLE' WHEN 'v' THEN 'VIEW' WHEN 'm' THEN 'MATERIALIZED VIEW' ELSE 'SEQUENCE' END, c.relname
+            FROM pg_class c
+            WHERE c.relnamespace = current_schema()::regnamespace
+              AND c.relkind IN ('r', 'p', 'v', 'm', 'S')
+              -- Partitions go with their parent, identity and serial sequences with their table.
+              AND NOT c.relispartition
+              AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.classid = 'pg_class'::regclass AND d.objid = c.oid AND d.deptype IN ('a', 'i'))
+            UNION ALL
+            SELECT 'COLLATION', collname FROM pg_collation
+            WHERE collnamespace = current_schema()::regnamespace AND collname = 'umbraco_ci'
+            ORDER BY 1, 2
+            """);
+        await using NpgsqlDataReader reader = await command.ExecuteReaderAsync();
+        while (await reader.ReadAsync())
+        {
+            objects.Add((reader.GetString(0), reader.GetString(1)));
+        }
+
+        return objects;
+    }
+
+    /// <summary>
+    /// Removes the listed objects in one transaction, leaving the schema itself and anything else in it.
+    /// </summary>
+    public async Task WipeAsync(IReadOnlyList<(string Kind, string Name)> objects)
+    {
+        await using NpgsqlTransaction transaction = await Connection.BeginTransactionAsync();
+
+        // Views first, then tables (CASCADE also drops the foreign keys between them), then what's left.
+        foreach (var kind in new[] { "MATERIALIZED VIEW", "VIEW", "TABLE", "SEQUENCE" })
+        {
+            var names = objects.Where(x => x.Kind == kind).Select(x => QuoteName(x.Name)).ToList();
+            if (names.Count > 0)
+            {
+                await ExecuteAsync($"DROP {kind} IF EXISTS {string.Join(", ", names)} CASCADE");
+            }
+        }
+
+        // DROP COLLATION takes one name at a time.
+        foreach ((_, string name) in objects.Where(x => x.Kind == "COLLATION"))
+        {
+            await ExecuteAsync($"DROP COLLATION IF EXISTS {QuoteName(name)}");
+        }
+
+        await transaction.CommitAsync();
+    }
+
     public async Task ExecuteAsync(string sql)
     {
         await using NpgsqlCommand command = Command(sql);
