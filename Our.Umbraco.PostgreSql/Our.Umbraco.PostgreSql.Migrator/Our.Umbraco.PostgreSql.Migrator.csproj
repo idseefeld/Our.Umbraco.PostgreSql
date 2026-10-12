@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <!-- Console tool that moves an Umbraco database from SQL Server to PostgreSQL.
+       It creates the schema by running Umbraco's own unattended install, so it builds against the same sources as the site
+       ($(UmbracoRepositoryRoot) and the development provider project). -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <ManagePackageVersionsCentrally>false</ManagePackageVersionsCentrally>
+    <RootNamespace>Our.Umbraco.PostgreSql.Migrator</RootNamespace>
+    <AssemblyName>umbraco-pg-migrate</AssemblyName>
+    <!-- No pages or static files are served. -->
+    <StaticWebAssetsEnabled>false</StaticWebAssetsEnabled>
+    <RazorCompileOnBuild>false</RazorCompileOnBuild>
+    <CompressionEnabled>false</CompressionEnabled>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="$(UmbracoRepositoryRoot)src\Umbraco.Cms\Umbraco.Cms.csproj" />
+    <ProjectReference Include="..\Our.Umbraco.PostgreSql\Our.Umbraco.PostgreSql.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The transitive pins of Umbraco's Directory.Packages.props don't reach a project outside the checkout; Umbraco.Web.UI repeats them the same way. -->
+    <PackageReference Include="Microsoft.OpenApi" Version="2.12.2" />
+    <PackageReference Include="SQLitePCLRaw.lib.e_sqlite3" Version="2.1.13" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="readme.md" />
+  </ItemGroup>
+</Project>
