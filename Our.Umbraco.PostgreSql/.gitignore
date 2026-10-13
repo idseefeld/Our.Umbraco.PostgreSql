@@ -417,3 +417,6 @@ FodyWeavers.xsd
 *.msm
 *.msp
 /Our.Umbraco.PostgreSql/Umbraco19.www
+
+# temp
+docker-overlay/overlay
