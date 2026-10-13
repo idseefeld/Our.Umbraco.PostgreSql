@@ -6,13 +6,16 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <IsPackable>false</IsPackable>
-    <ManagePackageVersionsCentrally>false</ManagePackageVersionsCentrally>
     <CompressionEnabled>false</CompressionEnabled>
     <!-- Templates are compiled at runtime (ModelsMode InMemoryAuto). -->
     <RazorCompileOnBuild>false</RazorCompileOnBuild>
     <RazorCompileOnPublish>false</RazorCompileOnPublish>
     <CopyRazorGenerateFilesToPublishDirectory>true</CopyRazorGenerateFilesToPublishDirectory>
   </PropertyGroup>
+
+  <!-- Package versions of the checkout, including its pins of transitive packages, so the site resolves every
+       third-party library to the version a stock site of that Umbraco version gets. -->
+  <Import Project="$(UmbracoRepositoryRoot)Directory.Packages.props" />
 
   <!-- What the Umbraco.Cms package would bring in through buildTransitive. -->
   <Import Project="$(UmbracoRepositoryRoot)src\Umbraco.Cms.Targets\buildTransitive\Umbraco.Cms.Targets.props" />
@@ -26,18 +29,12 @@
 
   <ItemGroup>
     <!-- App-local ICU, as in Umbraco's own site, so .NET string comparison matches on every platform. -->
-    <PackageReference Include="Microsoft.ICU.ICU4C.Runtime" Version="72.1.0.3" />
+    <PackageReference Include="Microsoft.ICU.ICU4C.Runtime" VersionOverride="72.1.0.3" />
     <RuntimeHostConfigurationOption Include="System.Globalization.AppLocalIcu" Value="72.1.0.3" Condition="$(RuntimeIdentifier.StartsWith('linux')) or $(RuntimeIdentifier.StartsWith('win')) or ('$(RuntimeIdentifier)' == '' and !$([MSBuild]::IsOSPlatform('osx')))" />
   </ItemGroup>
 
   <!-- Demo content (document types, templates, media and pages), installed on first start: build with -p:WithStarterKit=true. -->
   <ItemGroup Condition="'$(WithStarterKit)' == 'true'">
-    <PackageReference Include="Umbraco.TheStarterKit" Version="18.0.0" />
-  </ItemGroup>
-
-  <ItemGroup>
-    <!-- The transitive pins of Umbraco's Directory.Packages.props don't reach a project outside the checkout; Umbraco.Web.UI repeats them the same way. -->
-    <PackageReference Include="Microsoft.OpenApi" Version="2.12.2" />
-    <PackageReference Include="SQLitePCLRaw.lib.e_sqlite3" Version="2.1.13" />
+    <PackageReference Include="Umbraco.TheStarterKit" VersionOverride="18.0.0" />
   </ItemGroup>
 </Project>
