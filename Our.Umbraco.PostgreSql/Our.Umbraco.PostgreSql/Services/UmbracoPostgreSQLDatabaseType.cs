@@ -59,10 +59,7 @@ public class UmbracoPostgreSQLDatabaseType(IPackagesService packagesService) : D
     }
 
     /// <inheritdoc />
-    public override string EscapeSqlIdentifier(string str)
-    {
-        return Constants.EscapeTableColumAliasNames ? string.Format("\"{0}\"", str) : str;
-    }
+    public override string EscapeSqlIdentifier(string str) => PostgreSqlSyntaxProvider.QuoteIdentifier(str);
 
     /// <inheritdoc />
     public override string GetParameterPrefix(string connectionString)
