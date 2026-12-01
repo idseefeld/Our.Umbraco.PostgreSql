@@ -37,18 +37,8 @@ namespace Our.Umbraco.PostgreSql
             builder.Services.TryAddEnumerable(ServiceDescriptor
                 .Singleton<IPackagesService, PackagesService>());
 
-            var useNpgsqlBatching = true;
-            if (useNpgsqlBatching)
-            {
-                builder.Services.TryAddEnumerable(ServiceDescriptor
-                    .Singleton<IBulkSqlInsertProvider, PostgreSqlBatchSqlInsertProvider>());
-            }
-            else
-            {
-                // inefficient fallback
-                builder.Services.TryAddEnumerable(ServiceDescriptor
-                    .Singleton<IBulkSqlInsertProvider, PostgreSqlBulkSqlInsertProvider>());
-            }
+            builder.Services.TryAddEnumerable(ServiceDescriptor
+                .Singleton<IBulkSqlInsertProvider, PostgreSqlBatchSqlInsertProvider>());
 
             builder.Services.TryAddEnumerable(ServiceDescriptor
                 .Singleton<IDatabaseCreator, PostgreSqlDatabaseCreator>());

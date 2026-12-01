@@ -9,6 +9,7 @@ using Umbraco.Cms.Infrastructure.Persistence;
 
 namespace Our.Umbraco.PostgreSql.Services
 {
+    [Obsolete("Unused. Scheduled for removal in the next major version.")]
     public class PostgreSqlBulkSqlInsertProvider : IBulkSqlInsertProvider
     {
         public string ProviderName => Constants.ProviderName;

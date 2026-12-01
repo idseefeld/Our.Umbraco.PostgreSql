@@ -279,7 +279,6 @@ namespace Our.Umbraco.PostgreSql.EFCore.Extensions
         }
     }
 
-    // Add this utility class to the file (or preferably to a shared location in your project)
     internal static class Check
     {
         public static T NotNull<T>(T value, string parameterName)

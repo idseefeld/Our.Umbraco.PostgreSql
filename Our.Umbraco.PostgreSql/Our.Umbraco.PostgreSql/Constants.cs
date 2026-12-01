@@ -38,15 +38,20 @@ namespace Our.Umbraco.PostgreSql
         public const string PostgreSqlDefaultDatabase = "postgres";
 
         /// <summary>
+        /// Time zone assumed by the package SQL fixes.
+        /// </summary>
         public const string DefaultTimeZone = "W. Europe Standard Time";
+
+        /// <summary>
         /// Default database name for Umbraco.
-        /// </summary>U
+        /// </summary>
         public const string UmbracoDefaultDatabaseName = "Umbraco";
 
         /// <summary>
         /// Specifies the default maximum number of retry attempts for test operations.
         /// </summary>
-        public const int TestRetryMax = 10; // default is 10
+        [Obsolete("Unused. Scheduled for removal in the next major version.")]
+        public const int TestRetryMax = 10;
 
         /// <summary>
         /// Represents the name of the foreign key constraint linking content version culture variations to content in
@@ -54,6 +59,7 @@ namespace Our.Umbraco.PostgreSql
         /// </summary>
         /// <remarks>This constant can be used when referencing the specific foreign key constraint in
         /// database operations, migrations, or for consistency across the codebase.</remarks>
+        [Obsolete("Long names are shortened deterministically. Scheduled for removal in the next major version.")]
         public const string FkContentVersionCultureVariationAndContent = "FK_umbracoContentVersionCultureVariation_umbracoContent_955834c7";
     }
 }
