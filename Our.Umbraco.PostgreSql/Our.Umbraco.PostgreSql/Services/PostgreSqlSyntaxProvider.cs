@@ -370,7 +370,8 @@ public class PostgreSqlSyntaxProvider : SqlSyntaxProviderBase<PostgreSqlSyntaxPr
     public override string GetQuotedColumnName(string? columnName) => GetQuotedIdentifier(columnName);
 
     /// <inheritdoc />
-    public override string GetQuotedName(string? name) => GetQuotedIdentifier(name);
+    /// <remarks>Names longer than PostgreSQL allows are shortened, see <see cref="TruncateConstraintName{T}" />.</remarks>
+    public override string GetQuotedName(string? name) => GetQuotedIdentifier(name is null ? null : ShortenIdentifier(name));
 
     /// <inheritdoc />
     public override string GetQuotedValue(string value) => $"'{value.Replace("'", "''")}'";
@@ -540,8 +541,9 @@ public class PostgreSqlSyntaxProvider : SqlSyntaxProviderBase<PostgreSqlSyntaxPr
         var result = db.ExecuteScalar<int>(
             @"SELECT COUNT(*)
               FROM information_schema.table_constraints
-              WHERE table_name = @0 AND constraint_type = 'PRIMARY KEY' AND constraint_name = @1",
-            tableName, primaryKeyName);
+              WHERE table_schema = current_schema() AND table_name = @0 AND constraint_type = 'PRIMARY KEY' AND constraint_name = @1",
+            tableName,
+            ShortenIdentifier(primaryKeyName));
         return result > 0;
     }
 
@@ -598,13 +600,17 @@ public class PostgreSqlSyntaxProvider : SqlSyntaxProviderBase<PostgreSqlSyntaxPr
             ? string.Join(",", index.Columns.Select(x => GetQuotedColumnName(x.Name)))
             : GetQuotedColumnName(index.ColumnName);
 
+        // Included columns are left out. PostgreSQL stores them in the index entry, which must fit in about a third
+        // of a page, so an included column without a length limit would make large rows impossible to write.
+        // The index serves the same lookups; the remaining columns are read from the table.
         return string.Format(
             CreateIndex,
             GetIndexType(index.IndexType),
             " ",
             GetQuotedName(name),
             GetQuotedTableName(index.TableName),
-            columns);
+            columns,
+            string.Empty);
     }
 
     /// <inheritdoc />
@@ -652,39 +658,29 @@ public class PostgreSqlSyntaxProvider : SqlSyntaxProviderBase<PostgreSqlSyntaxPr
     }
 
     /// <inheritdoc />
-    public override string TruncateConstraintName<T>(string constraintName)
+    /// <remarks>Applies to every kind of name, since PostgreSQL limits all identifiers to 63 bytes.</remarks>
+    public override string TruncateConstraintName<T>(string constraintName) => ShortenIdentifier(constraintName);
+
+    // PostgreSQL would silently truncate a longer name, so two long names sharing a prefix would collide and a name
+    // compared client-side would never match. Instead, keep a deterministic prefix plus a hash of the full name.
+    private static string ShortenIdentifier(string identifier)
     {
-        var isForeignKey = typeof(T).Equals(typeof(ForeignKeyDefinition));
-        if (string.IsNullOrEmpty(constraintName) || !isForeignKey)
-        {
-            return constraintName;
-        }
-
-        if (constraintName.Length <= PostgreSqlMaxIdentifierLength)
-        {
-            return constraintName;
-        }
-
-        // Keep it deterministic and collision-resistant:
-        //   <prefix><truncated>_<hash(8)>
-        // Ensure the final name never exceeds PostgreSqlMaxIdentifierLength.
         const int hashLength = 8;
-        const int separatorLength = 1; // "_"
-        int maxPrefixLength = PostgreSqlMaxIdentifierLength - separatorLength - hashLength;
+        const int separatorLength = 1;
+        const int maxPrefixLength = PostgreSqlMaxIdentifierLength - separatorLength - hashLength;
 
-        string hash = GetStableHexHash(constraintName);
-        string prefix = constraintName.Substring(0, maxPrefixLength);
-
-        var fk = string.Concat(prefix, "_", hash);
-
-        if (!StaticCaching.HashedForeignKeysContains(fk))
+        if (string.IsNullOrEmpty(identifier) || Encoding.UTF8.GetByteCount(identifier) <= PostgreSqlMaxIdentifierLength)
         {
-            StaticCaching.HashedForeignKeysAdd(fk);
-
-            var keys = StaticCaching.GetHashedForeignKeys();
+            return identifier;
         }
 
-        return fk;
+        var prefix = identifier[..Math.Min(identifier.Length, maxPrefixLength)];
+        while (Encoding.UTF8.GetByteCount(prefix) > maxPrefixLength)
+        {
+            prefix = prefix[..^1];
+        }
+
+        return string.Concat(prefix, "_", GetStableHexHash(identifier));
     }
 
     private string BuildForeignKeyConstraintName(ForeignKeyDefinition foreignKey)
@@ -844,7 +840,7 @@ public class PostgreSqlSyntaxProvider : SqlSyntaxProviderBase<PostgreSqlSyntaxPr
     public override string DropSchema => "DROP SCHEMA {0} CASCADE";
 
     /// <inheritdoc />
-    public override string CreateIndex => "CREATE {0} INDEX {2} ON {3} ({4})";
+    public override string CreateIndex => "CREATE {0} INDEX {2} ON {3} ({4}){5}";
 
     /// <inheritdoc />
     public override string DropIndex => "DROP INDEX {0} CASCADE";
