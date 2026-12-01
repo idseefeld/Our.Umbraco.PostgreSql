@@ -52,48 +52,6 @@ public class PostgreSqlSyntaxProvider : SqlSyntaxProviderBase<PostgreSqlSyntaxPr
     // Resolved lazily on first use
     private IPackagesService? PackagesService => field ??= _serviceProvider?.GetService<IPackagesService>();
 
-    private readonly Dictionary<string, long> _lastInsertIds = new Dictionary<string, long>();
-    private readonly Dictionary<string, string> _tablesToAlter = new()
-    {
-        {"cmsContentType","pk"},
-        {"cmsDictionary","pk"},
-        {"cmsLanguageText","pk"},
-        {"cmsMemberType","pk"},
-        {"cmsPropertyTypeGroup","id"},
-        {"cmsPropertyType","id"},
-        {"cmsTags","id"},
-        {"cmsTemplate","pk"},
-        {"umbracoAudit","id"},
-        {"umbracoCacheInstruction","id"},
-        {"umbracoConsent","id"},
-        {"umbracoContentVersionCultureVariation","id"},
-        {"umbracoContentVersion","id"},
-        {"umbracoCreatedPackageSchema","id"},
-        {"umbracoDistributedJob","id"},
-        {"umbracoDocumentCultureVariation","id"},
-        {"umbracoDocumentUrl","id"},
-        {"umbracoDomain","id"},
-        {"umbracoExternalLoginToken","id"},
-        {"umbracoExternalLogin","id"},
-        {"umbracoLanguage","id"},
-        {"umbracoLogViewerQuery","id"},
-        {"umbracoLog","id"},
-        {"umbracoNode","id"},
-        {"umbracoPropertyData","id"},
-        {"umbracoRelationType","id"},
-        {"umbracoRelation","id"},
-        {"umbracoServer","id"},
-        {"umbracoTwoFactorLogin","id"},
-        {"umbracoUserGroup2GranularPermission","id"},
-        {"umbracoUserGroup2Permission","id"},
-        {"umbracoUserGroup","id"},
-        {"umbracoUserStartNode","id"},
-        {"umbracoUser","id"},
-        {"umbracoWebhookLog","id"},
-        {"umbracoWebhookRequest","id"},
-        {"umbracoWebhook","id"},
-    };
-
     private static bool _efMigrationHistoryTableCreated = false;
 
     public PostgreSqlSyntaxProvider(IOptions<PostgreSqlOptions> globalSettings)
@@ -180,70 +138,41 @@ public class PostgreSqlSyntaxProvider : SqlSyntaxProviderBase<PostgreSqlSyntaxPr
     public override bool SupportsSequences() => true; // PostgreSQL does not support identity insert
 
     /// <inheritdoc />
-    public override void AlterSequences(IUmbracoDatabase database)
-    {
-        if (_lastInsertIds.Count < _tablesToAlter.Count)
-        {
-            _logger.LogDebug("Altering sequences for PostgreSQL database after schema and data creation.");
-
-            foreach (KeyValuePair<string, string> table in _tablesToAlter)
-            {
-                AlterSequence(database, table.Key, table.Value);
-            }
-        }
-    }
+    /// <remarks>Moves the sequence of every identity column in the current schema past the highest stored value.</remarks>
+    public override void AlterSequences(IUmbracoDatabase database) => AlterIdentitySequences(database, null);
 
     /// <inheritdoc />
+    /// <remarks>Moves the sequence of every identity column of the table past the highest stored value.</remarks>
     public override void AlterSequences(IUmbracoDatabase database, string tableName)
+        => AlterIdentitySequences(database, string.IsNullOrEmpty(tableName) ? null : tableName);
+
+    private void AlterIdentitySequences(IUmbracoDatabase database, string? tableName)
     {
-        if (string.IsNullOrEmpty(tableName))
+        List<IdentityColumnDto> identityColumns = database.Fetch<IdentityColumnDto>(
+            @"SELECT table_name AS ""TableName"", column_name AS ""ColumnName""
+              FROM information_schema.columns
+              WHERE table_schema = current_schema() AND is_identity = 'YES' AND (CAST(@0 AS TEXT) IS NULL OR table_name = @0)",
+            tableName);
+
+        foreach (IdentityColumnDto column in identityColumns)
         {
-            AlterSequences(database);
-        }
-        else if (_tablesToAlter.ContainsKey(tableName))
-        {
-            KeyValuePair<string, string> tableToAlter = _tablesToAlter.FirstOrDefault(t => t.Key.Equals(tableName, StringComparison.InvariantCultureIgnoreCase));
-            AlterSequence(database, tableToAlter.Key, tableToAlter.Value);
+            var quotedTable = GetQuotedTableName(column.TableName);
+
+            // With is_called = false, the next value is exactly the one set. Seeded rows can have negative ids,
+            // which the sequence (starting at 1) never produces.
+            database.Execute(
+                $"SELECT setval(pg_get_serial_sequence(@0, @1), GREATEST(MAX({GetQuotedColumnName(column.ColumnName)}), 0) + 1, false) FROM {quotedTable}",
+                quotedTable,
+                column.ColumnName);
+            _logger.LogDebug("Identity sequence updated for {TableName}.{ColumnName}", column.TableName, column.ColumnName);
         }
     }
 
-    private void AlterSequence(IUmbracoDatabase database, string tableName, string primaryKeyName)
+    private sealed class IdentityColumnDto
     {
-        ISqlContext? sqlContext = database.SqlContext;
-        if (sqlContext is null)
-        {
-            _logger.LogWarning("No ambient scope or SQL context available, cannot alter sequences.");
-            return;
-        }
+        public string TableName { get; set; } = null!;
 
-        if (string.IsNullOrEmpty(tableName) || string.IsNullOrEmpty(primaryKeyName))
-        {
-            _logger.LogWarning("Cannot alter sequence, if table name or primary key name is null or empty.");
-            return;
-        }
-
-        ISqlSyntaxProvider sqlSyntax = sqlContext.SqlSyntax;
-        var quotedId = sqlSyntax.GetQuotedColumnName(primaryKeyName);
-        var quotedTable = sqlSyntax.GetQuotedTableName(tableName);
-
-        string seqName = sqlSyntax.GetQuotedTableName($"{tableName}_{primaryKeyName}_seq");
-        try
-        {
-            var maxIdSql = $"SELECT MAX({quotedId}) FROM {quotedTable}";
-            long maxId = database.ExecuteScalar<long>(maxIdSql);
-            _lastInsertIds[seqName] = maxId;
-            if (maxId > 0)
-            {
-                var alterSeqSql = $"ALTER SEQUENCE {seqName} RESTART WITH {maxId + 1}";
-                _logger.LogDebug("Identity sequence updated: {alterSeqSql}", alterSeqSql);
-                database.Execute(alterSeqSql);
-            }
-        }
-        catch (Exception ex)
-        {
-            var msg = ex.Message;
-            _logger.LogError(ex, "Error updating sequence for {TableName}.{PrimaryKeyName}", tableName, primaryKeyName);
-        }
+        public string ColumnName { get; set; } = null!;
     }
 
     /// <inheritdoc />
