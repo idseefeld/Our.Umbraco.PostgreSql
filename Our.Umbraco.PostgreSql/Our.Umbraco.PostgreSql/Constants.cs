@@ -19,6 +19,11 @@ namespace Our.Umbraco.PostgreSql
         public const string ProviderName = "Npgsql2";
 
         /// <summary>
+        ///     The standard Npgsql invariant name, accepted as an alias of <see cref="ProviderName" />.
+        /// </summary>
+        public const string InvariantProviderName = "Npgsql";
+
+        /// <summary>
         ///     PostgreSQL dbprovider name.
         /// </summary>
         public const string DbProvider = "Npgsql2";

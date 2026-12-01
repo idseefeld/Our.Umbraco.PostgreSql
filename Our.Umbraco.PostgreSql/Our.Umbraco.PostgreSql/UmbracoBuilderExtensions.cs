@@ -28,6 +28,8 @@ namespace Our.Umbraco.PostgreSql
         public static IUmbracoBuilder AddUmbracoPostgreSqlSupport(this IUmbracoBuilder builder)
         {
             builder.Services.Configure<PostgreSqlOptions>(builder.Config.GetSection(Constants.Configuration));
+            builder.Services.TryAddEnumerable(ServiceDescriptor
+                .Singleton<IPostConfigureOptions<ConnectionStrings>, PostgreSqlProviderNamePostConfigure>());
 
             builder.Services.TryAddEnumerable(ServiceDescriptor
                 .Singleton<ISqlSyntaxProvider, PostgreSqlSyntaxProvider>());
