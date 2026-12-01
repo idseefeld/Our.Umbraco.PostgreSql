@@ -9,22 +9,20 @@ namespace Our.Umbraco.PostgreSql.FaultHandling.Strategies;
 /// </summary>
 public class NetworkConnectivityErrorDetectionStrategy : ITransientErrorDetectionStrategy
 {
-    public bool IsTransient(Exception? ex)
+    /// <summary>
+    ///     Returns whether the error is worth retrying: a lost or refused connection, or a conflict the server asks the
+    ///     client to retry. Lock and command timeouts are not transient; they are reported to the caller.
+    /// </summary>
+    public bool IsTransient(Exception? ex) => ex switch
     {
-        if (ex != null && ex is NpgsqlException sqlException)
-        {
-            switch (sqlException.SqlState)
-            {
-                case "25P02":
-                    // 25P02: aktuelle Transaktion wurde abgebrochen, Befehle werden bis zum Ende der Transaktion ignoriert
-                    return true;
-                case "42703":
-                    // 42703: Spalte »ID« existiert nicht
-                    // throw ex;
-                    break;
-            }
-        }
+        PostgresException postgres => IsTransientSqlState(postgres.SqlState),
+        NpgsqlException npgsql => npgsql.InnerException is not TimeoutException && npgsql.IsTransient,
+        _ => false,
+    };
 
-        return false;
-    }
+    private static bool IsTransientSqlState(string sqlState) =>
+        sqlState.StartsWith("08", StringComparison.Ordinal) // connection exception
+        || sqlState is "40001" or "40P01" // serialization failure, deadlock detected
+            or "53300" // too many connections
+            or "57P01" or "57P02" or "57P03"; // admin shutdown, crash shutdown, cannot connect now
 }

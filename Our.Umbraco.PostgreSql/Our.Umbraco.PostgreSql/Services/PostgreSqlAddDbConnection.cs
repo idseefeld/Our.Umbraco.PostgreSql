@@ -9,6 +9,7 @@ using Npgsql;
 
 namespace Our.Umbraco.PostgreSql.Services
 {
+    [Obsolete("Unused. Scheduled for removal in the next major version.")]
     public class PostgreSqlAddDbConnection : DbConnection
     {
         private NpgsqlConnection _inner;

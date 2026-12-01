@@ -1,22 +1,18 @@
-
 WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
 
-#if DEBUG
+// Machine-specific settings (connection string, unattended install) that are not committed.
 builder.Configuration.AddJsonFile("appsettings.Local.json", optional: true, reloadOnChange: true);
-#endif
 
 builder.CreateUmbracoBuilder()
     .AddBackOffice()
     .AddWebsite()
+    .AddDeliveryApi()
     .AddComposers()
     .Build();
 
 WebApplication app = builder.Build();
 
-
 await app.BootUmbracoAsync();
-
-app.UseHttpsRedirection();
 
 app.UseUmbraco()
     .WithMiddleware(u =>

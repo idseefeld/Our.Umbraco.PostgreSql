@@ -29,6 +29,8 @@ namespace Our.Umbraco.PostgreSql
         public static IUmbracoBuilder AddUmbracoPostgreSqlSupport(this IUmbracoBuilder builder)
         {
             builder.Services.Configure<PostgreSqlOptions>(builder.Config.GetSection(Constants.Configuration));
+            builder.Services.TryAddEnumerable(ServiceDescriptor
+                .Singleton<IPostConfigureOptions<ConnectionStrings>, PostgreSqlProviderNamePostConfigure>());
 
             builder.Services.TryAddEnumerable(ServiceDescriptor
                 .Singleton<ISqlSyntaxProvider, PostgreSqlSyntaxProvider>());
@@ -36,18 +38,8 @@ namespace Our.Umbraco.PostgreSql
             builder.Services.TryAddEnumerable(ServiceDescriptor
                 .Singleton<IPackagesService, PackagesService>());
 
-            var useNpgsqlBatching = true;
-            if (useNpgsqlBatching)
-            {
-                builder.Services.TryAddEnumerable(ServiceDescriptor
-                    .Singleton<IBulkSqlInsertProvider, PostgreSqlBatchSqlInsertProvider>());
-            }
-            else
-            {
-                // inefficient fallback
-                builder.Services.TryAddEnumerable(ServiceDescriptor
-                    .Singleton<IBulkSqlInsertProvider, PostgreSqlBulkSqlInsertProvider>());
-            }
+            builder.Services.TryAddEnumerable(ServiceDescriptor
+                .Singleton<IBulkSqlInsertProvider, PostgreSqlBatchSqlInsertProvider>());
 
             builder.Services.TryAddEnumerable(ServiceDescriptor
                 .Singleton<IDatabaseCreator, PostgreSqlDatabaseCreator>());
@@ -66,9 +58,6 @@ namespace Our.Umbraco.PostgreSql
                 .Singleton<IProviderSpecificInterceptor, PostgreSqlAddRetryPolicyInterceptor>());
             builder.Services.TryAddEnumerable(ServiceDescriptor
                 .Singleton<IProviderSpecificInterceptor, PostgreSqlExecutingInterceptor>());
-
-            builder.Services.TryAddEnumerable(ServiceDescriptor
-                .Singleton<IPostgreSqlFixService, PostgreSqlFixUmbracoMigrationService>());
 
             DbProviderFactories.UnregisterFactory(Constants.ProviderName);
             DbProviderFactories.RegisterFactory(Constants.ProviderName, PostgreSqlDbProviderFactory.Instance);
