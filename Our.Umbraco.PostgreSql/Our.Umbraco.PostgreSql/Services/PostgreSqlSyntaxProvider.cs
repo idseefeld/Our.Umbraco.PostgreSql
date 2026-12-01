@@ -436,7 +436,7 @@ public class PostgreSqlSyntaxProvider : SqlSyntaxProviderBase<PostgreSqlSyntaxPr
     /// <inheritdoc />
     public override IEnumerable<string> GetTablesInSchema(IDatabase db)
     {
-        List<string> rVal = db.Fetch<string>("SELECT table_name FROM information_schema.tables WHERE table_schema = 'public'");
+        List<string> rVal = db.Fetch<string>("SELECT table_name FROM information_schema.tables WHERE table_schema = current_schema()");
         return rVal;
     }
 
@@ -452,7 +452,7 @@ public class PostgreSqlSyntaxProvider : SqlSyntaxProviderBase<PostgreSqlSyntaxPr
                 is_nullable,
                 data_type
               FROM information_schema.columns
-              WHERE table_schema = 'public'";
+              WHERE table_schema = current_schema()";
 
         IEnumerable<ColumnInfo> result;
         try
@@ -494,12 +494,15 @@ public class PostgreSqlSyntaxProvider : SqlSyntaxProviderBase<PostgreSqlSyntaxPr
     /// <inheritdoc />
     public override IEnumerable<Tuple<string, string>> GetConstraintsPerTable(IDatabase db)
     {
+        // Only the key constraints Umbraco creates. PostgreSQL also names NOT NULL and CHECK constraints, which
+        // callers would otherwise treat as unknown keys and drop.
         const string sql = @"
         SELECT
             tc.table_name AS ""TableName"",
-            tc.constraint_name AS ""ColumnName""
+            tc.constraint_name AS ""ConstraintName""
         FROM information_schema.table_constraints tc
-        WHERE tc.table_schema = 'public'";
+        WHERE tc.table_schema = current_schema()
+            AND tc.constraint_type IN ('PRIMARY KEY', 'FOREIGN KEY', 'UNIQUE')";
 
         List<ConstraintsPerColumn> temp = db.Fetch<ConstraintsPerColumn>(sql);
         var rVal = temp.Select(x => new Tuple<string, string>(x.TableName, x.ConstraintName)).ToList();
@@ -523,7 +526,7 @@ public class PostgreSqlSyntaxProvider : SqlSyntaxProviderBase<PostgreSqlSyntaxPr
                 ON tc.constraint_name = kcu.constraint_name
                 AND tc.table_schema = kcu.table_schema
         WHERE
-            tc.table_schema = 'public'
+            tc.table_schema = current_schema()
             AND tc.constraint_type IN ('PRIMARY KEY', 'FOREIGN KEY')
     ";
 
@@ -1073,7 +1076,7 @@ public class PostgreSqlSyntaxProvider : SqlSyntaxProviderBase<PostgreSqlSyntaxPr
                 INNER JOIN pg_namespace n ON n.oid = t.relnamespace
                 LEFT JOIN pg_attribute a ON a.attrelid = t.oid AND a.attnum = ANY(ix.indkey)
             WHERE
-                n.nspname = 'public'
+                n.nspname = current_schema()
                 AND NOT ix.indisprimary
                 AND i.relkind = 'i'
             ORDER BY
@@ -1116,7 +1119,7 @@ public class PostgreSqlSyntaxProvider : SqlSyntaxProviderBase<PostgreSqlSyntaxPr
         const string sql = @"
             SELECT column_default
             FROM information_schema.columns
-            WHERE table_schema = 'public'
+            WHERE table_schema = current_schema()
               AND table_name = @0
               AND column_name = @1
             LIMIT 1;
