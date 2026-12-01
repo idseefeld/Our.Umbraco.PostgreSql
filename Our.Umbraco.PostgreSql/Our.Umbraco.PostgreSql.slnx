@@ -4,7 +4,9 @@
     <Project Path="Our.Umbraco.PostgreSql/Our.Umbraco.PostgreSql.pack.csproj" />
   </Folder>
   <Folder Name="/Solution Items/">
+    <File Path="../global.json" />
     <File Path="Directory.Build.props" />
+    <File Path="Directory.Packages.props" />
   </Folder>
   <Project Path="Umbraco19.www/Umbraco19.www.csproj" Id="551efa1b-c4e6-4f94-9ccf-69362c792c59" />
 </Solution>
