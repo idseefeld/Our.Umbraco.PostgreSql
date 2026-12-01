@@ -550,9 +550,11 @@ public class PostgreSqlSyntaxProvider : SqlSyntaxProviderBase<PostgreSqlSyntaxPr
     }
 
     /// <inheritdoc />
-    public override Sql<ISqlContext> InsertForUpdateHint(Sql<ISqlContext> sql) => sql;
+    /// <remarks>PostgreSQL locks rows with a trailing locking clause, so this must be the last clause added.</remarks>
+    public override Sql<ISqlContext> InsertForUpdateHint(Sql<ISqlContext> sql) => sql.Append("FOR UPDATE");
 
     /// <inheritdoc />
+    /// <remarks>PostgreSQL has no table-level lock hint; use <see cref="InsertForUpdateHint" /> at the end of the query.</remarks>
     public override Sql<ISqlContext> AppendForUpdateHint(Sql<ISqlContext> sql) => sql;
     /// <inheritdoc/>
     public override IDictionary<Type, IScalarMapper> ScalarMappers => _scalarMappers;
@@ -726,18 +728,34 @@ public class PostgreSqlSyntaxProvider : SqlSyntaxProviderBase<PostgreSqlSyntaxPr
         sql.Append(" ");
         sql.Append(FormatIdentity(column));
 
-        var msql = new List<string>();
-        sqls = msql;
-
-        var alterSql = new StringBuilder();
-        alterSql.Append(FormatString(column));
-        alterSql.Append(" ");
-        alterSql.Append(FormatType(column));
-        alterSql.Append(" ");
-        alterSql.Append(FormatNullable(column));
-        msql.Add(string.Format(AlterColumn, tableName, alterSql));
+        // The caller passes the table name already quoted.
+        sqls = [FormatAlterColumnStatement(tableName, column)];
 
         return sql.ToString();
+    }
+
+    /// <inheritdoc />
+    public override string FormatAlterColumn(string? tableName, ColumnDefinition column)
+        => FormatAlterColumnStatement(GetQuotedTableName(tableName), column);
+
+    // PostgreSQL alters type, nullability and default with separate ALTER COLUMN actions.
+    private string FormatAlterColumnStatement(string quotedTableName, ColumnDefinition column)
+    {
+        var name = GetQuotedColumnName(column.Name);
+        var type = FormatType(column);
+
+        var actions = new List<string>
+        {
+            $"ALTER COLUMN {name} TYPE {type} USING {name}::{type}",
+            $"ALTER COLUMN {name} {(column.IsNullable ? "DROP" : "SET")} NOT NULL",
+        };
+
+        if (column.DefaultValue is not null)
+        {
+            actions.Add($"ALTER COLUMN {name} SET {FormatDefaultValue(column)}");
+        }
+
+        return $"ALTER TABLE {quotedTableName} {string.Join(", ", actions)}";
     }
 
     /// <inheritdoc />
@@ -780,8 +798,8 @@ public class PostgreSqlSyntaxProvider : SqlSyntaxProviderBase<PostgreSqlSyntaxPr
         string.Format(RenameTable, GetQuotedTableName(oldName), GetQuotedTableName(newName));
 
     /// <inheritdoc />
-    public override string DeleteDefaultConstraint =>
-        throw new NotSupportedException("Default constraints are not supported in PostgreSQL");
+    /// <remarks>PostgreSQL defaults are column properties rather than named constraints.</remarks>
+    public override string DeleteDefaultConstraint => "ALTER TABLE {0} ALTER COLUMN {1} DROP DEFAULT";
 
     /// <inheritdoc />
     public override string Length => "LENGTH";
@@ -814,7 +832,7 @@ public class PostgreSqlSyntaxProvider : SqlSyntaxProviderBase<PostgreSqlSyntaxPr
     public override string CreateSchema => "CREATE SCHEMA {0}";
 
     /// <inheritdoc />
-    public override string AlterSchema => "ALTER SCHEMA {0} TRANSFER {1}.{2}";
+    public override string AlterSchema => "ALTER TABLE {1}.{2} SET SCHEMA {0}";
 
     /// <inheritdoc />
     public override string DropSchema => "DROP SCHEMA {0} CASCADE";
@@ -967,13 +985,12 @@ public class PostgreSqlSyntaxProvider : SqlSyntaxProviderBase<PostgreSqlSyntaxPr
     /// <inheritdoc />
     protected override string? FormatSystemMethods(SystemMethods systemMethod)
     {
-        // Map Umbraco's SystemMethods to PostgreSQL expressions.
-        // see: select now() as datetime_tz, timezone(now()) as local_time, timezone('utc'::text, now()) as utc
+        // Date columns are TIMESTAMPTZ, which stores an absolute instant, so both map to now().
         return systemMethod switch
         {
-            SystemMethods.CurrentUTCDateTime => "timezone('utc'::text, now())",
-            SystemMethods.CurrentDateTime => "now()",  // was: "timezone(now())" — invalid, timezone() requires 2 args
-            SystemMethods.NewGuid => "gen_random_uuid()", // Requires pgcrypto extension; otherwise use uuid_generate_v4()
+            SystemMethods.CurrentUTCDateTime => "now()",
+            SystemMethods.CurrentDateTime => "now()",
+            SystemMethods.NewGuid => "gen_random_uuid()",
             _ => null
         };
     }
@@ -1123,16 +1140,4 @@ public class PostgreSqlSyntaxProvider : SqlSyntaxProviderBase<PostgreSqlSyntaxPr
 
         public string ConstraintName { get; set; } = string.Empty;
     }
-
-    /// <inheritdoc />
-    public override string CreateTempTable(string tableName, string columnDefinitionSql)
-        => $"CREATE TABLE {GetQuotedTableName(tableName)} ({columnDefinitionSql})";
-
-    /// <inheritdoc />
-    public override string TempTableName(string baseName)
-        => $"{GetQuotedTableName(baseName)}";
-
-    /// <inheritdoc />
-    public override string DropTempTable(string tableName)
-        => $"DROP TABLE IF EXISTS {GetQuotedTableName(tableName)}";
 }
