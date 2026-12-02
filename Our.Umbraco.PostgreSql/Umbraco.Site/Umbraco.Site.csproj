@@ -2,7 +2,7 @@
   <!-- A site built entirely from source: Umbraco from the checkout at $(UmbracoRepositoryRoot) and the development provider projects.
        Use it to run the provider together with core changes that are not released yet. The released-package sample is Umbraco18.www. -->
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
+    <TargetFramework>net11.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <IsPackable>false</IsPackable>
