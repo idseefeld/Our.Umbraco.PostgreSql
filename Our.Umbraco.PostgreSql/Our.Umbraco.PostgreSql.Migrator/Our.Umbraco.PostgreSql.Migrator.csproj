@@ -20,12 +20,6 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- The transitive pins of Umbraco's Directory.Packages.props don't reach a project outside the checkout; Umbraco.Web.UI repeats them the same way. -->
-    <PackageReference Include="Microsoft.OpenApi" Version="2.13.0" />
-    <PackageReference Include="SQLitePCLRaw.lib.e_sqlite3" Version="2.1.14" />
-  </ItemGroup>
-
-  <ItemGroup>
     <None Include="readme.md" />
   </ItemGroup>
 </Project>
