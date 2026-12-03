@@ -17,10 +17,11 @@
 		<ContinuousIntegrationBuild>true</ContinuousIntegrationBuild>
 	</PropertyGroup>
 
-	<!-- Root of the Umbraco CMS source checkout used by the development (non-.pack) projects. Defaults to a sibling "Umbraco" folder next to this repository. -->
-	<PropertyGroup>
-		<UmbracoRepositoryRoot Condition="'$(UmbracoRepositoryRoot)' == ''">$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)', '..', '..', 'Umbraco'))</UmbracoRepositoryRoot>
-	</PropertyGroup>
+  <!-- Root of the Umbraco CMS source checkout used by the development (non-.pack) projects. Defaults to a sibling "Umbraco" folder next to this repository. -->
+  <PropertyGroup>
+    <UmbracoRepositoryRoot Condition="'$(UmbracoRepositoryRoot)' == ''">$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)', '..', '..', '..'))</UmbracoRepositoryRoot>
+  </PropertyGroup>
+
 
 	<!-- The development projects build against the Umbraco source checkout, which can contain core APIs that are not released yet.
 	     Code that needs them is compiled only when UMBRACO_SOURCE is defined, so the .pack projects keep building against the released packages. -->
@@ -38,7 +39,7 @@
 	
 	<ItemGroup>
 		<None Include="..\postgresql.png" Pack="true" PackagePath=""/>
-		<None Include="..\LICENSE" Pack="true" PackagePath=""/>
+		<None Include="..\..\LICENSE" Pack="true" PackagePath=""/>
 	</ItemGroup>
 
 </Project>

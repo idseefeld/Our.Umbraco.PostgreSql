@@ -45,4 +45,9 @@
   </ItemGroup>
 
 
+  <ItemGroup>
+    <Folder Include="umbraco\" />
+  </ItemGroup>
+
+
 </Project>

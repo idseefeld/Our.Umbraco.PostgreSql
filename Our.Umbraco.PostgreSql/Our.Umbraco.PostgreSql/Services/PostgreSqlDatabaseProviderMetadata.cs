@@ -96,6 +96,8 @@ namespace Our.Umbraco.PostgreSql.Services
                 Port = port,
 
                 // Trusting the certificate keeps encryption but skips its validation, as on SQL Server.
+                // SslMode.Prefer is the default, but we set it explicitly in the connection string.
+                // The default Postgres install does not have a certificate, so the default is to connect without encryption.
                 SslMode = databaseModel.TrustServerCertificate ? SslMode.Require : SslMode.Prefer,
                 Database = string.IsNullOrEmpty(databaseModel.DatabaseName) ? Constants.UmbracoDefaultDatabaseName : databaseModel.DatabaseName,
             };
