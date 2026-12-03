@@ -1,8 +1,3 @@
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
 using Npgsql;
 using Umbraco.Cms.Infrastructure.Persistence;
@@ -14,40 +9,57 @@ namespace Our.Umbraco.PostgreSql.Services
     /// </summary>
     public class PostgreSqlDatabaseCreator : IDatabaseCreator
     {
+        private const string DuplicateDatabase = "42P04";
+
         private readonly ILogger<PostgreSqlDatabaseCreator> _logger;
-        public string ProviderName => Constants.ProviderName;
 
         public PostgreSqlDatabaseCreator(ILogger<PostgreSqlDatabaseCreator> logger) => _logger = logger;
 
+        /// <inheritdoc />
+        public string ProviderName => Constants.ProviderName;
+
+        /// <summary>
+        ///     Creates the database named in the connection string, if it does not already exist.
+        /// </summary>
+        /// <param name="connectionString">The connection string of the database to create.</param>
+        /// <remarks>
+        ///     The database does not exist yet, so the statement runs on the server's maintenance database. The name
+        ///     cannot be parameterised, so it is quoted as an identifier.
+        /// </remarks>
         public void Create(string connectionString)
         {
-            try
+            var database = new NpgsqlConnectionStringBuilder(connectionString).Database;
+            if (string.IsNullOrEmpty(database))
             {
-                var dataSourceBuilder = new NpgsqlDataSourceBuilder(connectionString);
+                return;
+            }
 
-                using (NpgsqlDataSource dataSource = dataSourceBuilder.Build())
+            var maintenanceConnectionString = new NpgsqlConnectionStringBuilder(connectionString)
+            {
+                Database = Constants.PostgreSqlDefaultDatabase,
+            }.ConnectionString;
+
+            using var connection = new NpgsqlConnection(maintenanceConnectionString);
+            connection.Open();
+
+            using (var exists = new NpgsqlCommand("SELECT 1 FROM pg_database WHERE datname = @name", connection))
+            {
+                exists.Parameters.AddWithValue("name", database);
+                if (exists.ExecuteScalar() is not null)
                 {
-                    // Open a connection to the database to ensure the connection string is valid
-                    using (NpgsqlConnection connection = dataSource.OpenConnection())
-                    {
-                        var databaseName = connection.Database;
-                        _logger.LogDebug("PostgreSql connection established successfully.");
-                        using (NpgsqlCommand command = connection.CreateCommand())
-                        {
-                            command.CommandText = $"CREATE DATABASE \"{databaseName}\"";
-                            command.ExecuteNonQuery();
-                        }
-                    }
+                    return;
                 }
             }
-            catch (PostgresException ex) when (ex.SqlState == "42P04") // duplicate_database
+
+            try
             {
-                _logger.LogWarning("Database already exists.");
+                using var create = new NpgsqlCommand($"CREATE DATABASE {PostgreSqlSyntaxProvider.QuoteIdentifier(database)}", connection);
+                create.ExecuteNonQuery();
+                _logger.LogInformation("Created database {Database}.", database);
             }
-            catch (Exception ex)
+            catch (PostgresException ex) when (ex.SqlState == DuplicateDatabase)
             {
-                _logger.LogError(ex, "An error occurred while creating the database.");
-                throw;
+                // Created concurrently since the check above.
             }
         }
     }

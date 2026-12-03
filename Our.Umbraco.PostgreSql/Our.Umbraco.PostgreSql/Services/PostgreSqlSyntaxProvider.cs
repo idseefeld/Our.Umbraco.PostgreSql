@@ -26,11 +26,22 @@ namespace Our.Umbraco.PostgreSql.Services;
 
 /// <summary>
 ///     Represents a SqlSyntaxProvider for PostgreSQL.
-///     Update GetUpdatedDatabaseType(), when NPoco supports EscapeTableColumAliasNames for Postgres.
 /// </summary>
 public class PostgreSqlSyntaxProvider : SqlSyntaxProviderBase<PostgreSqlSyntaxProvider>
 {
     private const int PostgreSqlMaxIdentifierLength = 63;
+
+    /// <summary>
+    /// Name of the case-insensitive collation applied to every string column, matching the case-insensitive
+    /// comparison, uniqueness and ordering Umbraco expects from SQL Server and SQLite.
+    /// </summary>
+    public const string CaseInsensitiveCollation = "umbraco_ci";
+
+    private const string Collate = $" COLLATE \"{CaseInsensitiveCollation}\"";
+
+    // Nondeterministic ICU collations support LIKE from PostgreSQL 18.
+    private const string CreateCaseInsensitiveCollation =
+        $"CREATE COLLATION IF NOT EXISTS \"{CaseInsensitiveCollation}\" (provider = icu, locale = 'und-u-ks-level2', deterministic = false)";
 
     private readonly IOptions<PostgreSqlOptions> _postgreSqlOptions;
     private readonly ILogger<PostgreSqlSyntaxProvider> _logger;
@@ -39,48 +50,6 @@ public class PostgreSqlSyntaxProvider : SqlSyntaxProviderBase<PostgreSqlSyntaxPr
 
     // Resolved lazily on first use
     private IPackagesService? PackagesService => field ??= _serviceProvider?.GetService<IPackagesService>();
-
-    private readonly Dictionary<string, long> _lastInsertIds = new Dictionary<string, long>();
-    private readonly Dictionary<string, string> _tablesToAlter = new()
-    {
-        {"cmsContentType","pk"},
-        {"cmsDictionary","pk"},
-        {"cmsLanguageText","pk"},
-        {"cmsMemberType","pk"},
-        {"cmsPropertyTypeGroup","id"},
-        {"cmsPropertyType","id"},
-        {"cmsTags","id"},
-        {"cmsTemplate","pk"},
-        {"umbracoAudit","id"},
-        {"umbracoCacheInstruction","id"},
-        {"umbracoConsent","id"},
-        {"umbracoContentVersionCultureVariation","id"},
-        {"umbracoContentVersion","id"},
-        {"umbracoCreatedPackageSchema","id"},
-        {"umbracoDistributedJob","id"},
-        {"umbracoDocumentCultureVariation","id"},
-        {"umbracoDocumentUrl","id"},
-        {"umbracoDomain","id"},
-        {"umbracoExternalLoginToken","id"},
-        {"umbracoExternalLogin","id"},
-        {"umbracoLanguage","id"},
-        {"umbracoLogViewerQuery","id"},
-        {"umbracoLog","id"},
-        {"umbracoNode","id"},
-        {"umbracoPropertyData","id"},
-        {"umbracoRelationType","id"},
-        {"umbracoRelation","id"},
-        {"umbracoServer","id"},
-        {"umbracoTwoFactorLogin","id"},
-        {"umbracoUserGroup2GranularPermission","id"},
-        {"umbracoUserGroup2Permission","id"},
-        {"umbracoUserGroup","id"},
-        {"umbracoUserStartNode","id"},
-        {"umbracoUser","id"},
-        {"umbracoWebhookLog","id"},
-        {"umbracoWebhookRequest","id"},
-        {"umbracoWebhook","id"},
-    };
 
     private static bool _efMigrationHistoryTableCreated = false;
 
@@ -153,7 +122,7 @@ public class PostgreSqlSyntaxProvider : SqlSyntaxProviderBase<PostgreSqlSyntaxPr
     public override IsolationLevel DefaultIsolationLevel => IsolationLevel.ReadCommitted;
 
     /// <inheritdoc />
-    public override string StringLengthUnicodeColumnDefinitionFormat { get; } = "NATIONAL CHARACTER VARYING({0})";
+    public override string StringLengthUnicodeColumnDefinitionFormat { get; } = "VARCHAR({0})" + Collate;
 
     /// <inheritdoc />
     public override string DbProvider => Constants.ProviderName;
@@ -168,83 +137,45 @@ public class PostgreSqlSyntaxProvider : SqlSyntaxProviderBase<PostgreSqlSyntaxPr
     public override bool SupportsSequences() => true; // PostgreSQL does not support identity insert
 
     /// <inheritdoc />
-    public override void AlterSequences(IUmbracoDatabase database)
-    {
-        if (_lastInsertIds.Count < _tablesToAlter.Count)
-        {
-            _logger.LogDebug("Altering sequences for PostgreSQL database after schema and data creation.");
-
-            foreach (KeyValuePair<string, string> table in _tablesToAlter)
-            {
-                AlterSequence(database, table.Key, table.Value);
-            }
-        }
-    }
+    /// <remarks>Moves the sequence of every identity column in the current schema past the highest stored value.</remarks>
+    public override void AlterSequences(IUmbracoDatabase database) => AlterIdentitySequences(database, null);
 
     /// <inheritdoc />
+    /// <remarks>Moves the sequence of every identity column of the table past the highest stored value.</remarks>
     public override void AlterSequences(IUmbracoDatabase database, string tableName)
+        => AlterIdentitySequences(database, string.IsNullOrEmpty(tableName) ? null : tableName);
+
+    private void AlterIdentitySequences(IUmbracoDatabase database, string? tableName)
     {
-        if (string.IsNullOrEmpty(tableName))
+        List<IdentityColumnDto> identityColumns = database.Fetch<IdentityColumnDto>(
+            @"SELECT table_name AS ""TableName"", column_name AS ""ColumnName""
+              FROM information_schema.columns
+              WHERE table_schema = current_schema() AND is_identity = 'YES' AND (CAST(@0 AS TEXT) IS NULL OR table_name = @0)",
+            tableName);
+
+        foreach (IdentityColumnDto column in identityColumns)
         {
-            AlterSequences(database);
-        }
-        else if (_tablesToAlter.ContainsKey(tableName))
-        {
-            KeyValuePair<string, string> tableToAlter = _tablesToAlter.FirstOrDefault(t => t.Key.Equals(tableName, StringComparison.InvariantCultureIgnoreCase));
-            AlterSequence(database, tableToAlter.Key, tableToAlter.Value);
+            var quotedTable = GetQuotedTableName(column.TableName);
+
+            // With is_called = false, the next value is exactly the one set. Seeded rows can have negative ids,
+            // which the sequence (starting at 1) never produces.
+            database.Execute(
+                $"SELECT setval(pg_get_serial_sequence(@0, @1), GREATEST(MAX({GetQuotedColumnName(column.ColumnName)}), 0) + 1, false) FROM {quotedTable}",
+                quotedTable,
+                column.ColumnName);
+            _logger.LogDebug("Identity sequence updated for {TableName}.{ColumnName}", column.TableName, column.ColumnName);
         }
     }
 
-    private void AlterSequence(IUmbracoDatabase database, string tableName, string primaryKeyName)
+    private sealed class IdentityColumnDto
     {
-        ISqlContext? sqlContext = database.SqlContext;
-        if (sqlContext is null)
-        {
-            _logger.LogWarning("No ambient scope or SQL context available, cannot alter sequences.");
-            return;
-        }
+        public string TableName { get; set; } = null!;
 
-        if (string.IsNullOrEmpty(tableName) || string.IsNullOrEmpty(primaryKeyName))
-        {
-            _logger.LogWarning("Cannot alter sequence, if table name or primary key name is null or empty.");
-            return;
-        }
-
-        ISqlSyntaxProvider sqlSyntax = sqlContext.SqlSyntax;
-        var quotedId = sqlSyntax.GetQuotedColumnName(primaryKeyName);
-        var quotedTable = sqlSyntax.GetQuotedTableName(tableName);
-
-        string seqName = sqlSyntax.GetQuotedTableName($"{tableName}_{primaryKeyName}_seq");
-        try
-        {
-            var maxIdSql = $"SELECT MAX({quotedId}) FROM {quotedTable}";
-            long maxId = database.ExecuteScalar<long>(maxIdSql);
-            _lastInsertIds[seqName] = maxId;
-            if (maxId > 0)
-            {
-                var alterSeqSql = $"ALTER SEQUENCE {seqName} RESTART WITH {maxId + 1}";
-                _logger.LogDebug("Identity sequence updated: {alterSeqSql}", alterSeqSql);
-                database.Execute(alterSeqSql);
-            }
-        }
-        catch (Exception ex)
-        {
-            var msg = ex.Message;
-            _logger.LogError(ex, "Error updating sequence for {TableName}.{PrimaryKeyName}", tableName, primaryKeyName);
-        }
+        public string ColumnName { get; set; } = null!;
     }
 
     /// <inheritdoc />
-    public override string StringColumnDefinition { get; } = "TEXT";
-
-    /// <inheritdoc />
-    // public override string CreateForeignKeyConstraint => "ALTER TABLE {0} ADD CONSTRAINT {1} FOREIGN KEY ({2}) REFERENCES {3} ({4}){5}{6}{7}";
-
-    /// <inheritdoc />
-    // public override string CreateDefaultConstraint => "ALTER TABLE {0} ALTER COLUMN {3} SET DEFAULT {2}";
-
-    /// <inheritdoc />
-    public new string StringLengthColumnDefinitionFormat { get; } = "TEXT";
+    public override string StringColumnDefinition { get; } = "TEXT" + Collate;
 
     /// <inheritdoc/>
     public override string GetWildcardConcat(string concatDefault = "") =>
@@ -323,33 +254,24 @@ public class PostgreSqlSyntaxProvider : SqlSyntaxProviderBase<PostgreSqlSyntaxPr
     /// <inheritdoc />
     public override string GetStringColumnWildcardComparison(string column, int paramIndex, TextColumnType columnType)
     {
-        //var pathRegex = new Regex(@"\W\W?path\W?", RegexOptions.IgnoreCase | RegexOptions.Singleline | RegexOptions.Compiled);
-        //if (pathRegex.IsMatch(column))
-        //{
-        //    // For path comparisons, use case-sensitive matching
-        //    return $"{column}::text LIKE @{paramIndex}";
-        //}
-
         return $"UPPER({column}::text) LIKE UPPER(@{paramIndex})";
     }
 
     /// <inheritdoc />
     public override string GetConcat(params string[] args) => string.Join(" || ", args);
 
-    private readonly string[] SqlKeywords = ["USER", "ORDER", "GROUP", "SELECT", "INSERT", "UPDATE", "DELETE", "TABLE", "COLUMN", "INDEX", "WHERE", "FROM", "JOIN"];
-
-    private string GetQuotedIdentifier(string? identifier)
+    // Umbraco's names are mixed case, which PostgreSQL only preserves when the name is quoted.
+    private static string GetQuotedIdentifier(string? identifier)
     {
         if (string.IsNullOrWhiteSpace(identifier))
         {
             throw new ArgumentNullException(nameof(identifier));
         }
 
-        // var optionsValue = _postgreSqlOptions?.Value;
-        // var escapeTableColumAliasNames =optionsValue?.EscapeTableColumAliasNames ?? true;
-        var rVal = Constants.EscapeTableColumAliasNames || SqlKeywords.InvariantContains(identifier) ? $"\"{identifier}\"" : $"{identifier}";
-        return rVal;
+        return QuoteIdentifier(identifier);
     }
+
+    internal static string QuoteIdentifier(string identifier) => $"\"{identifier.Replace("\"", "\"\"")}\"";
 
     /// <inheritdoc />
     public override string GetQuotedTableName(string? tableName) => GetQuotedIdentifier(tableName);
@@ -358,7 +280,8 @@ public class PostgreSqlSyntaxProvider : SqlSyntaxProviderBase<PostgreSqlSyntaxPr
     public override string GetQuotedColumnName(string? columnName) => GetQuotedIdentifier(columnName);
 
     /// <inheritdoc />
-    public override string GetQuotedName(string? name) => GetQuotedIdentifier(name);
+    /// <remarks>Names longer than PostgreSQL allows are shortened, see <see cref="TruncateConstraintName{T}" />.</remarks>
+    public override string GetQuotedName(string? name) => GetQuotedIdentifier(name is null ? null : ShortenIdentifier(name));
 
     /// <inheritdoc />
     public override string GetQuotedValue(string value) => $"'{value.Replace("'", "''")}'";
@@ -401,14 +324,7 @@ public class PostgreSqlSyntaxProvider : SqlSyntaxProviderBase<PostgreSqlSyntaxPr
 
     /// <inheritdoc />
     public override string GetSpecialDbType(SpecialDbType dbType)
-    {
-        if (dbType == SpecialDbType.NCHAR)
-        {
-            return "CHAR";
-        }
-
-        return "TEXT";
-    }
+        => dbType == SpecialDbType.NCHAR ? "CHAR" + Collate : "TEXT" + Collate;
 
     /// <inheritdoc />
     public override string GetColumn(DatabaseType dbType, string tableName, string columnName, string? columnAlias, string? referenceName = null, bool forInsert = false)
@@ -431,7 +347,7 @@ public class PostgreSqlSyntaxProvider : SqlSyntaxProviderBase<PostgreSqlSyntaxPr
     /// <inheritdoc />
     public override IEnumerable<string> GetTablesInSchema(IDatabase db)
     {
-        List<string> rVal = db.Fetch<string>("SELECT table_name FROM information_schema.tables WHERE table_schema = 'public'");
+        List<string> rVal = db.Fetch<string>("SELECT table_name FROM information_schema.tables WHERE table_schema = current_schema()");
         return rVal;
     }
 
@@ -447,7 +363,7 @@ public class PostgreSqlSyntaxProvider : SqlSyntaxProviderBase<PostgreSqlSyntaxPr
                 is_nullable,
                 data_type
               FROM information_schema.columns
-              WHERE table_schema = 'public'";
+              WHERE table_schema = current_schema()";
 
         IEnumerable<ColumnInfo> result;
         try
@@ -489,12 +405,15 @@ public class PostgreSqlSyntaxProvider : SqlSyntaxProviderBase<PostgreSqlSyntaxPr
     /// <inheritdoc />
     public override IEnumerable<Tuple<string, string>> GetConstraintsPerTable(IDatabase db)
     {
+        // Only the key constraints Umbraco creates. PostgreSQL also names NOT NULL and CHECK constraints, which
+        // callers would otherwise treat as unknown keys and drop.
         const string sql = @"
         SELECT
             tc.table_name AS ""TableName"",
-            tc.constraint_name AS ""ColumnName""
+            tc.constraint_name AS ""ConstraintName""
         FROM information_schema.table_constraints tc
-        WHERE tc.table_schema = 'public'";
+        WHERE tc.table_schema = current_schema()
+            AND tc.constraint_type IN ('PRIMARY KEY', 'FOREIGN KEY', 'UNIQUE')";
 
         List<ConstraintsPerColumn> temp = db.Fetch<ConstraintsPerColumn>(sql);
         var rVal = temp.Select(x => new Tuple<string, string>(x.TableName, x.ConstraintName)).ToList();
@@ -518,7 +437,7 @@ public class PostgreSqlSyntaxProvider : SqlSyntaxProviderBase<PostgreSqlSyntaxPr
                 ON tc.constraint_name = kcu.constraint_name
                 AND tc.table_schema = kcu.table_schema
         WHERE
-            tc.table_schema = 'public'
+            tc.table_schema = current_schema()
             AND tc.constraint_type IN ('PRIMARY KEY', 'FOREIGN KEY')
     ";
 
@@ -532,8 +451,9 @@ public class PostgreSqlSyntaxProvider : SqlSyntaxProviderBase<PostgreSqlSyntaxPr
         var result = db.ExecuteScalar<int>(
             @"SELECT COUNT(*)
               FROM information_schema.table_constraints
-              WHERE table_name = @0 AND constraint_type = 'PRIMARY KEY' AND constraint_name = @1",
-            tableName, primaryKeyName);
+              WHERE table_schema = current_schema() AND table_name = @0 AND constraint_type = 'PRIMARY KEY' AND constraint_name = @1",
+            tableName,
+            ShortenIdentifier(primaryKeyName));
         return result > 0;
     }
 
@@ -550,9 +470,11 @@ public class PostgreSqlSyntaxProvider : SqlSyntaxProviderBase<PostgreSqlSyntaxPr
     }
 
     /// <inheritdoc />
-    public override Sql<ISqlContext> InsertForUpdateHint(Sql<ISqlContext> sql) => sql;
+    /// <remarks>PostgreSQL locks rows with a trailing locking clause, so this must be the last clause added.</remarks>
+    public override Sql<ISqlContext> InsertForUpdateHint(Sql<ISqlContext> sql) => sql.Append("FOR UPDATE");
 
     /// <inheritdoc />
+    /// <remarks>PostgreSQL has no table-level lock hint; use <see cref="InsertForUpdateHint" /> at the end of the query.</remarks>
     public override Sql<ISqlContext> AppendForUpdateHint(Sql<ISqlContext> sql) => sql;
     /// <inheritdoc/>
     public override IDictionary<Type, IScalarMapper> ScalarMappers => _scalarMappers;
@@ -567,11 +489,9 @@ public class PostgreSqlSyntaxProvider : SqlSyntaxProviderBase<PostgreSqlSyntaxPr
     }
 
     /// <inheritdoc />
+    /// <remarks>Also creates the case-insensitive collation the string columns use, if it does not exist yet.</remarks>
     public override string Format(TableDefinition table)
-    {
-        var statement = string.Format(CreateTable, GetQuotedTableName(table.Name), Format(table.Columns));
-        return statement;
-    }
+        => $"{CreateCaseInsensitiveCollation};\n{string.Format(CreateTable, GetQuotedTableName(table.Name), Format(table.Columns))}";
 
     /// <inheritdoc />
     public override string ConvertIntegerToBoolean(int value) => value == 0 ? "false" : "true";
@@ -590,13 +510,17 @@ public class PostgreSqlSyntaxProvider : SqlSyntaxProviderBase<PostgreSqlSyntaxPr
             ? string.Join(",", index.Columns.Select(x => GetQuotedColumnName(x.Name)))
             : GetQuotedColumnName(index.ColumnName);
 
+        // Included columns are left out. PostgreSQL stores them in the index entry, which must fit in about a third
+        // of a page, so an included column without a length limit would make large rows impossible to write.
+        // The index serves the same lookups; the remaining columns are read from the table.
         return string.Format(
             CreateIndex,
             GetIndexType(index.IndexType),
             " ",
             GetQuotedName(name),
             GetQuotedTableName(index.TableName),
-            columns);
+            columns,
+            string.Empty);
     }
 
     /// <inheritdoc />
@@ -644,39 +568,29 @@ public class PostgreSqlSyntaxProvider : SqlSyntaxProviderBase<PostgreSqlSyntaxPr
     }
 
     /// <inheritdoc />
-    public override string TruncateConstraintName<T>(string constraintName)
+    /// <remarks>Applies to every kind of name, since PostgreSQL limits all identifiers to 63 bytes.</remarks>
+    public override string TruncateConstraintName<T>(string constraintName) => ShortenIdentifier(constraintName);
+
+    // PostgreSQL would silently truncate a longer name, so two long names sharing a prefix would collide and a name
+    // compared client-side would never match. Instead, keep a deterministic prefix plus a hash of the full name.
+    private static string ShortenIdentifier(string identifier)
     {
-        var isForeignKey = typeof(T).Equals(typeof(ForeignKeyDefinition));
-        if (string.IsNullOrEmpty(constraintName) || !isForeignKey)
-        {
-            return constraintName;
-        }
-
-        if (constraintName.Length <= PostgreSqlMaxIdentifierLength)
-        {
-            return constraintName;
-        }
-
-        // Keep it deterministic and collision-resistant:
-        //   <prefix><truncated>_<hash(8)>
-        // Ensure the final name never exceeds PostgreSqlMaxIdentifierLength.
         const int hashLength = 8;
-        const int separatorLength = 1; // "_"
-        int maxPrefixLength = PostgreSqlMaxIdentifierLength - separatorLength - hashLength;
+        const int separatorLength = 1;
+        const int maxPrefixLength = PostgreSqlMaxIdentifierLength - separatorLength - hashLength;
 
-        string hash = GetStableHexHash(constraintName);
-        string prefix = constraintName.Substring(0, maxPrefixLength);
-
-        var fk = string.Concat(prefix, "_", hash);
-
-        if (!StaticCaching.HashedForeignKeysContains(fk))
+        if (string.IsNullOrEmpty(identifier) || Encoding.UTF8.GetByteCount(identifier) <= PostgreSqlMaxIdentifierLength)
         {
-            StaticCaching.HashedForeignKeysAdd(fk);
-
-            var keys = StaticCaching.GetHashedForeignKeys();
+            return identifier;
         }
 
-        return fk;
+        var prefix = identifier[..Math.Min(identifier.Length, maxPrefixLength)];
+        while (Encoding.UTF8.GetByteCount(prefix) > maxPrefixLength)
+        {
+            prefix = prefix[..^1];
+        }
+
+        return string.Concat(prefix, "_", GetStableHexHash(identifier));
     }
 
     private string BuildForeignKeyConstraintName(ForeignKeyDefinition foreignKey)
@@ -726,18 +640,36 @@ public class PostgreSqlSyntaxProvider : SqlSyntaxProviderBase<PostgreSqlSyntaxPr
         sql.Append(" ");
         sql.Append(FormatIdentity(column));
 
-        var msql = new List<string>();
-        sqls = msql;
-
-        var alterSql = new StringBuilder();
-        alterSql.Append(FormatString(column));
-        alterSql.Append(" ");
-        alterSql.Append(FormatType(column));
-        alterSql.Append(" ");
-        alterSql.Append(FormatNullable(column));
-        msql.Add(string.Format(AlterColumn, tableName, alterSql));
+        // The caller passes the table name already quoted.
+        sqls = [FormatAlterColumnStatement(tableName, column)];
 
         return sql.ToString();
+    }
+
+#if UMBRACO_SOURCE
+    /// <inheritdoc />
+    public override string FormatAlterColumn(string? tableName, ColumnDefinition column)
+        => FormatAlterColumnStatement(GetQuotedTableName(tableName), column);
+#endif
+
+    // PostgreSQL alters type, nullability and default with separate ALTER COLUMN actions.
+    private string FormatAlterColumnStatement(string quotedTableName, ColumnDefinition column)
+    {
+        var name = GetQuotedColumnName(column.Name);
+        var type = FormatType(column);
+
+        var actions = new List<string>
+        {
+            $"ALTER COLUMN {name} TYPE {type} USING {name}::{type}",
+            $"ALTER COLUMN {name} {(column.IsNullable ? "DROP" : "SET")} NOT NULL",
+        };
+
+        if (column.DefaultValue is not null)
+        {
+            actions.Add($"ALTER COLUMN {name} SET {FormatDefaultValue(column)}");
+        }
+
+        return $"ALTER TABLE {quotedTableName} {string.Join(", ", actions)}";
     }
 
     /// <inheritdoc />
@@ -780,8 +712,8 @@ public class PostgreSqlSyntaxProvider : SqlSyntaxProviderBase<PostgreSqlSyntaxPr
         string.Format(RenameTable, GetQuotedTableName(oldName), GetQuotedTableName(newName));
 
     /// <inheritdoc />
-    public override string DeleteDefaultConstraint =>
-        throw new NotSupportedException("Default constraints are not supported in PostgreSQL");
+    /// <remarks>PostgreSQL defaults are column properties rather than named constraints.</remarks>
+    public override string DeleteDefaultConstraint => "ALTER TABLE {0} ALTER COLUMN {1} DROP DEFAULT";
 
     /// <inheritdoc />
     public override string Length => "LENGTH";
@@ -793,13 +725,13 @@ public class PostgreSqlSyntaxProvider : SqlSyntaxProviderBase<PostgreSqlSyntaxPr
     public override string CreateTable => "CREATE TABLE {0} ({1})";
 
     /// <inheritdoc />
-    public override string DropTable => "DROP TABLE {0} CASCADE";
+    public override string DropTable => "DROP TABLE {0}";
 
     /// <inheritdoc />
     public override string AddColumn => "ALTER TABLE {0} ADD COLUMN {1}";
 
     /// <inheritdoc />
-    public override string DropColumn => "ALTER TABLE {0} DROP COLUMN {1} CASCADE";
+    public override string DropColumn => "ALTER TABLE {0} DROP COLUMN {1}";
 
     /// <inheritdoc />
     public override string AlterColumn => "ALTER TABLE {0} ALTER COLUMN {1}";
@@ -814,16 +746,16 @@ public class PostgreSqlSyntaxProvider : SqlSyntaxProviderBase<PostgreSqlSyntaxPr
     public override string CreateSchema => "CREATE SCHEMA {0}";
 
     /// <inheritdoc />
-    public override string AlterSchema => "ALTER SCHEMA {0} TRANSFER {1}.{2}";
+    public override string AlterSchema => "ALTER TABLE {1}.{2} SET SCHEMA {0}";
 
     /// <inheritdoc />
-    public override string DropSchema => "DROP SCHEMA {0} CASCADE";
+    public override string DropSchema => "DROP SCHEMA {0}";
 
     /// <inheritdoc />
-    public override string CreateIndex => "CREATE {0} INDEX {2} ON {3} ({4})";
+    public override string CreateIndex => "CREATE {0} INDEX {2} ON {3} ({4}){5}";
 
     /// <inheritdoc />
-    public override string DropIndex => "DROP INDEX {0} CASCADE";
+    public override string DropIndex => "DROP INDEX {0}";
 
     /// <inheritdoc />
     public override string InsertData => "INSERT INTO {0} ({1}) VALUES ({2})";
@@ -835,29 +767,35 @@ public class PostgreSqlSyntaxProvider : SqlSyntaxProviderBase<PostgreSqlSyntaxPr
     public override string DeleteData => "DELETE FROM {0} WHERE {1}";
 
     /// <inheritdoc />
-    public override string TruncateTable => "TRUNCATE TABLE {0} CASCADE";
+    public override string TruncateTable => "TRUNCATE TABLE {0}";
 
     /// <inheritdoc />
     private string CreateConstraintInline => "CONSTRAINT {1} {2} ({3})";
 
     /// <inheritdoc />
-    public override string DeleteConstraint => "ALTER TABLE {0} DROP CONSTRAINT {1} CASCADE";
+    public override string DeleteConstraint => "ALTER TABLE {0} DROP CONSTRAINT {1}";
 
     /// <inheritdoc />
-    public override string ConvertIntegerToOrderableString => "LPAD(CAST({0} AS TEXT), 8, '0')";
+    /// <remarks>Offsets the value into the non-negative range so every integer has the same number of digits.</remarks>
+    public override string ConvertIntegerToOrderableString => "LPAD(CAST(CAST({0} AS BIGINT) + 2147483648 AS TEXT), 10, '0')" + Collate;
 
     /// <inheritdoc />
-    public override string ConvertDateToOrderableString => "TO_CHAR({0}, 'YYYYMMDDHH24MISS')";
+    /// <remarks>Formats the instant in UTC, so the order does not depend on the session time zone.</remarks>
+    public override string ConvertDateToOrderableString => "TO_CHAR({0} AT TIME ZONE 'UTC', 'YYYYMMDDHH24MISSUS')" + Collate;
 
     /// <inheritdoc />
-    public override string ConvertDecimalToOrderableString => "LPAD(REPLACE(CAST({0} AS TEXT), '.', ''), 20, '0')";
+    /// <remarks>
+    ///     Offsets the value into the non-negative range and formats it with a fixed number of digits on both sides of
+    ///     the decimal point, which covers the default decimal column definition.
+    /// </remarks>
+    public override string ConvertDecimalToOrderableString => "TO_CHAR({0} + 100000000000, 'FM000000000000.000000000')" + Collate;
 
     /// <inheritdoc />
-    public override string ConvertUniqueIdentifierToString => "CAST({0} AS NATIONAL CHARACTER VARYING(36))";
+    public override string ConvertUniqueIdentifierToString => "CAST({0} AS VARCHAR(36))" + Collate;
 
     /// <inheritdoc />
     public override string GetSpecialDbType(SpecialDbType dbType, int customSize) =>
-        $"{GetSpecialDbType(dbType)}({customSize})";
+        dbType == SpecialDbType.NCHAR ? $"CHAR({customSize}){Collate}" : GetSpecialDbType(dbType);
 
     /// <inheritdoc />
     protected override string FormatCascade(string onWhat, Rule rule)
@@ -967,13 +905,12 @@ public class PostgreSqlSyntaxProvider : SqlSyntaxProviderBase<PostgreSqlSyntaxPr
     /// <inheritdoc />
     protected override string? FormatSystemMethods(SystemMethods systemMethod)
     {
-        // Map Umbraco's SystemMethods to PostgreSQL expressions.
-        // see: select now() as datetime_tz, timezone(now()) as local_time, timezone('utc'::text, now()) as utc
+        // Date columns are TIMESTAMPTZ, which stores an absolute instant, so both map to now().
         return systemMethod switch
         {
-            SystemMethods.CurrentUTCDateTime => "timezone('utc'::text, now())",
-            SystemMethods.CurrentDateTime => "now()",  // was: "timezone(now())" — invalid, timezone() requires 2 args
-            SystemMethods.NewGuid => "gen_random_uuid()", // Requires pgcrypto extension; otherwise use uuid_generate_v4()
+            SystemMethods.CurrentUTCDateTime => "now()",
+            SystemMethods.CurrentDateTime => "now()",
+            SystemMethods.NewGuid => "gen_random_uuid()",
             _ => null
         };
     }
@@ -1053,7 +990,7 @@ public class PostgreSqlSyntaxProvider : SqlSyntaxProviderBase<PostgreSqlSyntaxPr
                 INNER JOIN pg_namespace n ON n.oid = t.relnamespace
                 LEFT JOIN pg_attribute a ON a.attrelid = t.oid AND a.attnum = ANY(ix.indkey)
             WHERE
-                n.nspname = 'public'
+                n.nspname = current_schema()
                 AND NOT ix.indisprimary
                 AND i.relkind = 'i'
             ORDER BY
@@ -1096,7 +1033,7 @@ public class PostgreSqlSyntaxProvider : SqlSyntaxProviderBase<PostgreSqlSyntaxPr
         const string sql = @"
             SELECT column_default
             FROM information_schema.columns
-            WHERE table_schema = 'public'
+            WHERE table_schema = current_schema()
               AND table_name = @0
               AND column_name = @1
             LIMIT 1;
@@ -1123,16 +1060,4 @@ public class PostgreSqlSyntaxProvider : SqlSyntaxProviderBase<PostgreSqlSyntaxPr
 
         public string ConstraintName { get; set; } = string.Empty;
     }
-
-    /// <inheritdoc />
-    public override string CreateTempTable(string tableName, string columnDefinitionSql)
-        => $"CREATE TABLE {GetQuotedTableName(tableName)} ({columnDefinitionSql})";
-
-    /// <inheritdoc />
-    public override string TempTableName(string baseName)
-        => $"{GetQuotedTableName(baseName)}";
-
-    /// <inheritdoc />
-    public override string DropTempTable(string tableName)
-        => $"DROP TABLE IF EXISTS {GetQuotedTableName(tableName)}";
 }

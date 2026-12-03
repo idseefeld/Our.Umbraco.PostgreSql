@@ -1,5 +1,4 @@
 ﻿@using Umbraco.Cms.Web.Common.PublishedModels;
-@using Umbraco.Forms.Web
 @inherits Umbraco.Cms.Web.Common.Views.UmbracoViewPage
 @{
     Layout = null;
@@ -7,32 +6,54 @@
 <!DOCTYPE html>
 <html>
 <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>@Model.Name</title>
     <link href="/css/main.css" rel="stylesheet">
     <link href="/css/bootstrap.5.3.8.css" rel="stylesheet">
+    
+
+    <link rel="shortcut icon" type="image/png" href="/favicon.png" />
 
     <link href="~/styles/wysiwyg-blockgrid.min.css" rel="stylesheet" />
 
-    @Html.RenderUmbracoFormDependencies(Url)
+    <style>
+        figure {
+            margin: 0
+        }
+
+            figure img {
+                width: 100%;
+            }
+
+        body, html {
+            margin: 0;
+        }
+
+        #canvas {
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+    </style>
 </head>
+
+
 <body id="top">
     <div id="canvas">
-
+        <header>
+            @await Html.PartialAsync("Menu")
+        </header>
+        
         @RenderBody()
 
         <footer>
-            <a href="/umbraco" target="_blank">backoffice</a>
+            <a href="/">EN</a> | <a href="/de">DE</a>
+            - <a href="/umbraco" target="_blank">backoffice</a>
         </footer>
 
     </div>
+
     <script src="/scripts/boostrap.5.3.8.js"></script>
 
-    @if (Context.Items.TryGetValue("UmbracoForms", out object? formIdsObject) && formIdsObject is IEnumerable<Guid> formIds)
-    {
-        foreach (var formId in formIds)
-        {
-            @await Component.InvokeAsync("RenderFormScripts", new { formId, theme = "default" })
-        }
-    }
 </body>
 </html>

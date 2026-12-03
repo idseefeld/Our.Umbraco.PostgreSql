@@ -14,11 +14,6 @@ namespace Our.Umbraco.PostgreSql.Extensions
 
             packagesFixService?.FixCommandText(cmd);
 
-            //if (cmd.CommandText.Contains('['))
-            //{
-            //    cmd.CommandText = cmd.CommandText.Replace("[", "\"").Replace("]", "\"");
-            //}
-
             return cmd;
         }
     }

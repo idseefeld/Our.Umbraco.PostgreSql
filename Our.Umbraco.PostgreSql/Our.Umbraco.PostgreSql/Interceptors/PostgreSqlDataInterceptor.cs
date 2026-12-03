@@ -4,6 +4,7 @@ using Our.Umbraco.PostgreSql;
 
 namespace Our.Umbraco.PostgreSql.Interceptors;
 
+[Obsolete("Unused. Scheduled for removal in the next major version.")]
 public class PostgreSqlDataInterceptor : IProviderSpecificDataInterceptor
 {
     public string ProviderName => Constants.ProviderName;
