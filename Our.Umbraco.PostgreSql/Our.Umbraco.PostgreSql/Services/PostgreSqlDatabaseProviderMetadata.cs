@@ -111,11 +111,14 @@ namespace Our.Umbraco.PostgreSql.Services
                 builder.Password = databaseModel.Password ?? string.Empty;
             }
 
-            DbProviderFactory factory = PostgreSqlDbProviderFactory.Instance;
-            bool canConnect = DbConnectionExtensions.IsConnectionAvailable(builder.ConnectionString, factory);
-            if(!canConnect && databaseModel.TrustServerCertificate)
+            if (databaseModel.TrustServerCertificate)
             {
-                builder.SslMode = SslMode.Prefer;
+                DbProviderFactory factory = PostgreSqlDbProviderFactory.Instance;
+                bool canConnect = DbConnectionExtensions.IsConnectionAvailable(builder.ConnectionString, factory);
+                if (!canConnect)
+                {
+                    builder.SslMode = SslMode.Prefer;
+                }
             }
 
             return builder.ConnectionString;
