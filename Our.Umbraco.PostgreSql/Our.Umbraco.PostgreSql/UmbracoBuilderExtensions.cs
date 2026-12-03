@@ -62,8 +62,6 @@ namespace Our.Umbraco.PostgreSql
             DbProviderFactories.UnregisterFactory(Constants.ProviderName);
             DbProviderFactories.RegisterFactory(Constants.ProviderName, PostgreSqlDbProviderFactory.Instance);
 
-            // NPocoSqlServerDatabaseExtensions.ConfigureNPocoBulkExtensions(); // ??? is this supported for PostgreSQL? Not sure if we need to do this, but it was in the original code.
-
             builder.Services.TryAddEnumerable(ServiceDescriptor
                 .Singleton<IPostConfigureOptions<ConnectionStrings>, ConfigurePostgreSqlConnectionStringTimeouts>());
 

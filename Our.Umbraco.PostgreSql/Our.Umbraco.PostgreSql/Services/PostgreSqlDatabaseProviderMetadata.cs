@@ -1,8 +1,11 @@
+using System.Data.Common;
 using System.Globalization;
 using System.Runtime.Serialization;
 using Npgsql;
+using Umbraco.Cms.Core.Configuration.Models;
 using Umbraco.Cms.Core.Install.Models;
 using Umbraco.Cms.Infrastructure.Persistence;
+using Umbraco.Extensions;
 
 namespace Our.Umbraco.PostgreSql.Services
 {
@@ -36,7 +39,7 @@ namespace Our.Umbraco.PostgreSql.Services
         public bool RequiresServer => true;
 
         /// <inheritdoc />
-        public string? ServerPlaceholder => "localhost";
+        public string? ServerPlaceholder => "localhost:5433";
 
         /// <inheritdoc />
         public bool RequiresCredentials => true;
@@ -106,6 +109,16 @@ namespace Our.Umbraco.PostgreSql.Services
             {
                 builder.Username = databaseModel.Login ?? string.Empty;
                 builder.Password = databaseModel.Password ?? string.Empty;
+            }
+
+            if (databaseModel.TrustServerCertificate)
+            {
+                DbProviderFactory factory = PostgreSqlDbProviderFactory.Instance;
+                bool canConnect = DbConnectionExtensions.IsConnectionAvailable(builder.ConnectionString, factory);
+                if (!canConnect)
+                {
+                    builder.SslMode = SslMode.Prefer;
+                }
             }
 
             return builder.ConnectionString;
