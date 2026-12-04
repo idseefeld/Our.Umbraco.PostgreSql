@@ -1,7 +1,8 @@
+using Microsoft.Extensions.Logging;
+using Npgsql;
 using System.Data.Common;
 using System.Globalization;
 using System.Runtime.Serialization;
-using Npgsql;
 using Umbraco.Cms.Core.Configuration.Models;
 using Umbraco.Cms.Core.Install.Models;
 using Umbraco.Cms.Infrastructure.Persistence;
@@ -10,7 +11,7 @@ using Umbraco.Extensions;
 namespace Our.Umbraco.PostgreSql.Services
 {
     [DataContract]
-    public class PostgreSqlDatabaseProviderMetadata : IDatabaseProviderMetadata
+    public class PostgreSqlDatabaseProviderMetadata(ILogger<PackagesService> _logger) : IDatabaseProviderMetadata
     {
         private const int DefaultPort = 5432;
 
@@ -118,6 +119,10 @@ namespace Our.Umbraco.PostgreSql.Services
                 if (!canConnect)
                 {
                     builder.SslMode = SslMode.Prefer;
+                }
+                else
+                {
+                    _logger.LogInformation("Connection to PostgreSQL server succeeded with SSL enabled.");
                 }
             }
 
