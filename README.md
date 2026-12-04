@@ -60,6 +60,7 @@ improvements, please don't hesitate to reach out.
     ```
     The server could not validate the database connection. Details: Could not connect to the database.
     ```
+    When your PostgreSQL server is configured with SSL, you will find a log information message indicating that the connection to the PostgreSQL server succeeded with SSL enabled: _Connection to PostgreSQL server succeeded with SSL enabled._
 
 5. When you have prepared your PostgreSQL database, install the `Our.Umbraco.PostgreSql` package from NuGet and select _PostgreSQL_ in the database step. 
 
