@@ -12,9 +12,6 @@
 		<Description>Adds support for Entity Framework Core PostgreSQL to Umbraco CMS.</Description>
 	</PropertyGroup>
 
-	<ItemGroup>
-	  <Compile Remove="Services\PostgreSqlDbContextOptions.cs" />
-	</ItemGroup>
 
 	<ItemGroup>
 		<PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />

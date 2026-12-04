@@ -22,12 +22,6 @@ public static class PostgreSqlBuilderExtensions
     {
         builder.Services.AddSingleton<IMigrationProvider, PostgreSqlMigrationProvider>();
         builder.Services.AddSingleton<IMigrationProviderSetup, PostgreSqlMigrationProviderSetup>();
-#if UMBRACO_SOURCE
-        builder.Services.AddSingleton<IDatabaseConfigurator, PostgreSqlDatabaseConfigurator>();
-#endif
-
-        builder.Services.AddSingleton<IDistributedLockingMechanism, PostgreSqlEFCoreDistributedLockingMechanism<UmbracoDbContext>>();
-
         return builder;
     }
 }
