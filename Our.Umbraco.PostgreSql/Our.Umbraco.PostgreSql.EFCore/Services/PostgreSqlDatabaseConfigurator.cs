@@ -1,4 +1,3 @@
-#if UMBRACO_SOURCE
 using Microsoft.EntityFrameworkCore;
 using Our.Umbraco.PostgreSql.EFCore.Extensions;
 using Umbraco.Cms.Persistence.EFCore;
@@ -18,4 +17,3 @@ namespace Our.Umbraco.PostgreSql.EFCore.Services
         public void Configure(DbContextOptionsBuilder builder, string connectionString) => builder.UsePostgreSql(connectionString);
     }
 }
-#endif
