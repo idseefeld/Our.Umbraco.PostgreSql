@@ -40,7 +40,7 @@ namespace Our.Umbraco.PostgreSql.Services
         public bool RequiresServer => true;
 
         /// <inheritdoc />
-        public string? ServerPlaceholder => "localhost:5433";
+        public string? ServerPlaceholder => "localhost";
 
         /// <inheritdoc />
         public bool RequiresCredentials => true;
