@@ -648,6 +648,10 @@ public class PostgreSqlSyntaxProvider : SqlSyntaxProviderBase<PostgreSqlSyntaxPr
     }
 
 
+    /// <inheritdoc />
+    public override string FormatAlterColumn(string? tableName, ColumnDefinition column)
+        => FormatAlterColumnStatement(GetQuotedTableName(tableName), column);
+
     // PostgreSQL alters type, nullability and default with separate ALTER COLUMN actions.
     private string FormatAlterColumnStatement(string quotedTableName, ColumnDefinition column)
     {
