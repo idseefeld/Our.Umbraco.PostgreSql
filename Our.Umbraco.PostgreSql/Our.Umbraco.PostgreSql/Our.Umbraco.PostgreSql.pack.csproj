@@ -36,12 +36,12 @@
 	</ItemGroup>
 
 	<ItemGroup>
-		<PackageReference Include="Npgsql" Version="10.0.3" />
-		<PackageReference Include="Umbraco.Cms.Infrastructure" Version="[17.9.0-rc,17.10.0)" />
+		<PackageReference Include="Npgsql" Version="10.0.4" />
+		<PackageReference Include="Umbraco.Cms.Infrastructure" Version="[17.9.0-rc2,17.10.0)" />
 	</ItemGroup>
 
 	<ItemGroup>
-		<ProjectReference Include="..\Our.Umbraco.PostgreSql.EFCore\Our.Umbraco.PostgreSql.EFCore.pack.csproj" Version="[17.7.0,18.0.0)" />
+		<ProjectReference Include="..\Our.Umbraco.PostgreSql.EFCore\Our.Umbraco.PostgreSql.EFCore.pack.csproj" Version="[17.9.0,18.0.0)" />
 	</ItemGroup>
 	
 	<!-- Synchronize Umbraco Package Version build task from Directory.Build.props to umbraco-package.json -->

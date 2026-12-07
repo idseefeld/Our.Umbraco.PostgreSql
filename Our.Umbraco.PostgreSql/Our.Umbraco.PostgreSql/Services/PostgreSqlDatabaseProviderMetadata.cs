@@ -42,7 +42,7 @@ namespace Our.Umbraco.PostgreSql.Services
 
 
         /// <inheritdoc />
-        public string? ServerPlaceholder => "localhost:5433";
+        public string? ServerPlaceholder => "localhost";
 
 
         /// <inheritdoc />
@@ -66,13 +66,13 @@ namespace Our.Umbraco.PostgreSql.Services
             var server = !string.IsNullOrEmpty(databaseModel.Server) ? databaseModel.Server : ServerPlaceholder ?? "localhost:5432";
             var serverParts = server.Split([':'], 2);
             var hostName = serverParts[0];
-            var port = serverParts.Length > 1 ? serverParts[1] : "5433";
+            var port = serverParts.Length > 1 ? serverParts[1] : "5432";
 
             var csb = new NpgsqlConnectionStringBuilder
             {
                 Host = hostName ?? "localhost",
                 Port = int.Parse(port),
-                SslMode = databaseModel.TrustServerCertificate ? SslMode.Allow : SslMode.VerifyCA,
+                SslMode = databaseModel.TrustServerCertificate ? SslMode.Require : SslMode.Prefer,
                 Database = databaseModel.DatabaseName ?? Constants.UmbracoDefaultDatabaseName,
             };
 
