@@ -7,17 +7,17 @@
 		<RootNamespace>$(MSBuildProjectName.Replace(" ", "_").Replace(".pack", ""))</RootNamespace>
 	</PropertyGroup>
 
-	<ItemGroup>
+	<!--<ItemGroup>
 		<PackageVersion Include="Microsoft.EntityFrameworkCore.Relational" Version="10.0.3" />
-	</ItemGroup>
+	</ItemGroup>-->
 
 	<ItemGroup>
 		<Content Include="readme.md" Pack="true" PackagePath="\" />
 	</ItemGroup>
 
 	<ItemGroup>
-	  <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.3" />
-	  <PackageReference Include="Umbraco.Cms.Persistence.EFCore" Version="[18.4.0-rc,18.5.0)" />
+	  <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.4" />
+	  <PackageReference Include="Umbraco.Cms.Persistence.EFCore" Version="[18.4.0-rc2,18.5.0)" />
 	</ItemGroup>
 
 
