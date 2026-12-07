@@ -23,12 +23,6 @@
   </PropertyGroup>
 
 
-	<!-- The development projects build against the Umbraco source checkout, which can contain core APIs that are not released yet.
-	     Code that needs them is compiled only when UMBRACO_SOURCE is defined, so the .pack projects keep building against the released packages. -->
-	<PropertyGroup Condition="!$(MSBuildProjectName.EndsWith('.pack'))">
-		<DefineConstants>$(DefineConstants);UMBRACO_SOURCE</DefineConstants>
-	</PropertyGroup>
-	
 	<!-- SourceLink -->
 	<PropertyGroup>
 		<PublishRepositoryUrl>true</PublishRepositoryUrl>
