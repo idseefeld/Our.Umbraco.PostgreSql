@@ -40,20 +40,16 @@ namespace Our.Umbraco.PostgreSql.Services
         public bool RequiresServer => true;
 
         /// <inheritdoc />
-        public string? ServerPlaceholder => "localhost:5433";
+        public string? ServerPlaceholder => "localhost";
 
         /// <inheritdoc />
         public bool RequiresCredentials => true;
 
         /// <inheritdoc/>
-        /// <remarks>
-        ///     Credentials are left out of the connection string, so Npgsql authenticates with the method the server
-        ///     requests (for example GSSAPI or SSPI, configured in pg_hba.conf).
-        /// </remarks>
-        public bool SupportsIntegratedAuthentication => true;
+        public bool SupportsIntegratedAuthentication => false;
 
         /// <inheritdoc />
-        public bool SupportsTrustServerCertificate => true;
+        public bool SupportsTrustServerCertificate => false;
 
         /// <inheritdoc/>
         public bool RequiresConnectionTest => true;
@@ -88,22 +84,17 @@ namespace Our.Umbraco.PostgreSql.Services
         /// </remarks>
         public string? GenerateConnectionString(DatabaseModel databaseModel)
         {
-            var server = string.IsNullOrWhiteSpace(databaseModel.Server) ? "localhost" : databaseModel.Server.Trim();
-            if (TryParseServer(server, out var host, out var port) is false)
-            {
-                return null;
-            }
+            var server = !string.IsNullOrEmpty(databaseModel.Server) ? databaseModel.Server : ServerPlaceholder ?? "localhost:5432";
+            var serverParts = server.Split([':'], 2);
+            var hostName = serverParts[0];
+            var port = serverParts.Length > 1 ? serverParts[1] : "5432";
 
-            var builder = new NpgsqlConnectionStringBuilder
+            var csb = new NpgsqlConnectionStringBuilder
             {
-                Host = host,
-                Port = port,
-
-                // Trusting the certificate keeps encryption but skips its validation, as on SQL Server.
-                // SslMode.Prefer is the default, but we set it explicitly in the connection string.
-                // The default Postgres install does not have a certificate, so the default is to connect without encryption.
-                SslMode = databaseModel.TrustServerCertificate ? SslMode.Require : SslMode.Prefer,
-                Database = string.IsNullOrEmpty(databaseModel.DatabaseName) ? Constants.UmbracoDefaultDatabaseName : databaseModel.DatabaseName,
+                Host = hostName ?? "localhost",
+                Port = int.Parse(port),
+                SslMode = SslMode.Prefer,
+                Database = databaseModel.DatabaseName ?? Constants.UmbracoDefaultDatabaseName
             };
 
             if (databaseModel.IntegratedAuth is false)
