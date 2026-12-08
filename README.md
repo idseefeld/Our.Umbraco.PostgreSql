@@ -19,11 +19,13 @@ improvements, please don't hesitate to reach out.
 
 
 ## Install PostgreSQL Database
-1. Download and install PostgreSQL (version 16, 17 or 18) from the [official website](https://www.postgresql.org/download/) or especially for [Windows](https://www.postgresql.org/download/windows/).
+1. Download and install PostgreSQL (version 18 or later) from the [official website](https://www.postgresql.org/download/) or especially for [Windows](https://www.postgresql.org/download/windows/).
 1. Create a new database for Umbraco using the PostgreSQL command line or a GUI tool like pgAdmin. Follow my [tutorial video](https://youtu.be/6ruTSbTdzSk).
 1. Start debugging this solution [F5]
-1. If not trusting database certificate "SSL Mode" is set to `VerifyCA` during installation. But you can change this later on in the connection string in `appsettings.json` file. Read details: https://www.npgsql.org/doc/security.html?tabs=tabid-1
-2. When you have prepared your PostgreSQL database, install the `Our.Umbraco.PostgreSql` package from NuGet and select _PostgreSQL_ in the database step. 
+1. PostgreSQL has another philosophy for SSL connections than SQL Server. The default SSL Mode is `Prefer` which means that the connection will try to use SSL if the server supports it, but will fall back to a non-SSL connection if it doesn't. If you want to enforce SSL connections, you can set the SSL Mode to `Require`, `VerifyCA`, or `VerifyFull`. But you need to configur PostgreSQL server to support SSL connections. You can find more information about SSL Mode in the [Npgsql documentation](https://www.npgsql.org/doc/connection-string-parameters.html#ssl-mode).
+
+1. Currently _Integrated Authentication_ is not supported. You need to create a PostgreSQL user with a password and use that user to connect to the database. You can find more information about creating users in the [PostgreSQL documentation](https://www.postgresql.org/docs/current/user-manag.html). This requires a non trivial setup of the PostgreSQL server and is not recommended for production environments. If you want to use _Integrated Authentication_, you first have to configure your PostgreSQL server to support it. Than it might be just another connection string parameter to enable it.
+1. When you have prepared your PostgreSQL database, install the `Our.Umbraco.PostgreSql` package from NuGet and select _PostgreSQL_ in the database step. 
 
 ## Documentation and Issue Tracker
 
