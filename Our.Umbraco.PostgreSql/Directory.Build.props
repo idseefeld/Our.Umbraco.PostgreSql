@@ -2,7 +2,7 @@
 <Project>
 	<PropertyGroup>
 		<VersionPrefix>17.9.0</VersionPrefix>
-		<ReleaseCandidateSufix>-rc4</ReleaseCandidateSufix>
+		<ReleaseCandidateSufix></ReleaseCandidateSufix>
 		<AssemblyVersion>$(VersionPrefix)</AssemblyVersion>
 		<FileVersion>$(VersionPrefix)</FileVersion>
 		<Version>$(VersionPrefix)$(ReleaseCandidateSufix)</Version>
