@@ -52,7 +52,7 @@ namespace Our.Umbraco.PostgreSql.Services
         public bool SupportsIntegratedAuthentication => true;
 
         /// <inheritdoc />
-        public bool SupportsTrustServerCertificate => true;
+        public bool SupportsTrustServerCertificate => false;
 
         /// <inheritdoc/>
         public bool RequiresConnectionTest => true;
@@ -72,8 +72,8 @@ namespace Our.Umbraco.PostgreSql.Services
             {
                 Host = hostName ?? "localhost",
                 Port = int.Parse(port),
-                SslMode = databaseModel.TrustServerCertificate ? SslMode.Require : SslMode.Prefer,
-                Database = databaseModel.DatabaseName ?? Constants.UmbracoDefaultDatabaseName,
+                SslMode = SslMode.Prefer,
+                Database = databaseModel.DatabaseName ?? Constants.UmbracoDefaultDatabaseName
             };
 
             if (databaseModel.IntegratedAuth)
