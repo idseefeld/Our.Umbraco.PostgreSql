@@ -49,7 +49,7 @@ namespace Our.Umbraco.PostgreSql.Services
         public bool RequiresCredentials => true;
 
         /// <inheritdoc/>
-        public bool SupportsIntegratedAuthentication => true;
+        public bool SupportsIntegratedAuthentication => false;
 
         /// <inheritdoc />
         public bool SupportsTrustServerCertificate => false;
