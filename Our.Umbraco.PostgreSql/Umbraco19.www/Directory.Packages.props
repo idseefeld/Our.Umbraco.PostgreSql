@@ -11,7 +11,7 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageVersion Include="Umbraco.Cms" Version="19.1.0--rc.preview.47.g0c1ce92" />
-    <PackageVersion Include="Umbraco.Cms.DevelopmentMode.Backoffice" Version="19.0.0-rc1" />
+    <!--<PackageVersion Include="Umbraco.Cms.DevelopmentMode.Backoffice" Version="19.0.0" />-->
     <PackageVersion Include="Microsoft.ICU.ICU4C.Runtime" Version="$(UmbracoAppLocalIcuVersion)" />
   </ItemGroup>
 </Project>

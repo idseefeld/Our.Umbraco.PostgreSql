@@ -24,7 +24,7 @@
 	</ItemGroup>
 
 	<ItemGroup>
-		<ProjectReference Include="..\Our.Umbraco.PostgreSql.EFCore\Our.Umbraco.PostgreSql.EFCore.pack.csproj" Version="[18.2.0,19.0.0)" />
+		<ProjectReference Include="..\Our.Umbraco.PostgreSql.EFCore\Our.Umbraco.PostgreSql.EFCore.pack.csproj" Version="[19.0.0,19.1.0)" />
 	</ItemGroup>
 
 	<!-- Synchronize Umbraco Package Version build task from Directory.Build.props to umbraco-package.json -->

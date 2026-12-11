@@ -22,47 +22,10 @@ improvements, please don't hesitate to reach out.
 1. Download and install PostgreSQL (version 18 or later) from the [official website](https://www.postgresql.org/download/) or especially for [Windows](https://www.postgresql.org/download/windows/).
 1. Create a new database for Umbraco using the PostgreSQL command line or a GUI tool like pgAdmin. Follow my [tutorial video](https://youtu.be/6ruTSbTdzSk).
 1. Start debugging this solution [F5]
-1. The installer sets "SSL Mode" to `Require` when you trust the server certificate, and to `Prefer` otherwise. But you can change this later on in the connection string in `appsettings.json` or other locations for secure settings file. Read details: https://www.npgsql.org/doc/security.html?tabs=tabid-1 When you install PostgreSQL with the default settings on Windows no SSL connection is configured and you _**must**_ not trust the server certificate. _So you leave the checkbox unchecked_.
-  An excerpt from the Npgsql documentation about SSL Mode is shown below:
-    ```
-    /// <summary>
-    /// Specifies how to manage SSL.
-    /// </summary>
-    public enum SslMode
-    {
-        /// <summary>
-        /// SSL is disabled. If the server requires SSL, the connection will fail.
-        /// </summary>
-        Disable,
-        /// <summary>
-        /// Prefer non-SSL connections if the server allows them, but allow SSL connections.
-        /// </summary>
-        Allow,
-        /// <summary>
-        /// Prefer SSL connections if the server allows them, but allow connections without SSL.
-        /// </summary>
-        Prefer,
-        /// <summary>
-        /// Fail the connection if the server doesn't support SSL.
-        /// </summary>
-        Require,
-        /// <summary>
-        /// Fail the connection if the server doesn't support SSL. Also verifies server certificate.
-        /// </summary>
-        VerifyCA,
-        /// <summary>
-        /// Fail the connection if the server doesn't support SSL. Also verifies server certificate with host's name.
-        /// </summary>
-        VerifyFull
-    }
-    ```
-    When you get the following error message in the install dialog, try to uncheck the "Trust Server Certificate" checkbox and try again. If you still get the error, check your connection string in `appsettings.json` or other locations for secure settings file. You can also try to change the SSL Mode to `Allow` or `Prefer`.
-    ```
-    The server could not validate the database connection. Details: Could not connect to the database.
-    ```
-    When your PostgreSQL server is configured with SSL, you will find a log information message indicating that the connection to the PostgreSQL server succeeded with SSL enabled: _Connection to PostgreSQL server succeeded with SSL enabled._
+1. PostgreSQL has another philosophy for SSL connections than SQL Server. The default SSL Mode is `Prefer` which means that the connection will try to use SSL if the server supports it, but will fall back to a non-SSL connection if it doesn't. If you want to enforce SSL connections, you can set the SSL Mode to `Require`, `VerifyCA`, or `VerifyFull`. But you need to configur PostgreSQL server to support SSL connections. You can find more information about SSL Mode in the [Npgsql documentation](https://www.npgsql.org/doc/connection-string-parameters.html#ssl-mode).
 
-5. When you have prepared your PostgreSQL database, install the `Our.Umbraco.PostgreSql` package from NuGet and select _PostgreSQL_ in the database step. 
+1. Currently _Integrated Authentication_ is not supported. You need to create a PostgreSQL user with a password and use that user to connect to the database. You can find more information about creating users in the [PostgreSQL documentation](https://www.postgresql.org/docs/current/user-manag.html). This requires a non trivial setup of the PostgreSQL server and is not recommended for production environments. If you want to use _Integrated Authentication_, you first have to configure your PostgreSQL server to support it. Than it might be just another connection string parameter to enable it.
+1. When you have prepared your PostgreSQL database, install the `Our.Umbraco.PostgreSql` package from NuGet and select _PostgreSQL_ in the database step. 
 
 ## Documentation and Issue Tracker
 
