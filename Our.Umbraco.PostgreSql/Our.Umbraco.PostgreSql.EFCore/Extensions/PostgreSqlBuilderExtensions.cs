@@ -22,6 +22,8 @@ public static class PostgreSqlBuilderExtensions
     {
         builder.Services.AddSingleton<IMigrationProvider, PostgreSqlMigrationProvider>();
         builder.Services.AddSingleton<IMigrationProviderSetup, PostgreSqlMigrationProviderSetup>();
+        builder.Services.AddSingleton<IDatabaseConfigurator, PostgreSqlDatabaseConfigurator>();
+
         return builder;
     }
 }

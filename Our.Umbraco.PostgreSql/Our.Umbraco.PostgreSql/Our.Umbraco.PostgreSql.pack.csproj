@@ -20,7 +20,7 @@
 
 	<ItemGroup>
 		<PackageReference Include="Npgsql" Version="11.0.0" />
-		<PackageReference Include="Umbraco.Cms.Infrastructure" Version="[19.1.0--rc.preview.47.g0c1ce92,19.2.0)" />
+		<PackageReference Include="Umbraco.Cms.Infrastructure" Version="[19.1.0--rc.preview.75.g68e82f8,19.2.0)" />
 	</ItemGroup>
 
 	<ItemGroup>
