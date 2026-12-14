@@ -69,5 +69,5 @@
 	<Target Name="SynchronizeUmbracoPackageManifestVersion" BeforeTargets="PrepareForBuild;ResolveStaticWebAssetsInputs;GenerateNuspec" Condition="'$(DesignTimeBuild)' != 'true'">
 		<SynchronizeUmbracoPackageVersion ManifestPath="$(MSBuildProjectDirectory)\wwwroot\App_Plugins\$(PackageId)\umbraco-package.json" Version="$(Version)" />
 	</Target>
-
+	
 </Project>
