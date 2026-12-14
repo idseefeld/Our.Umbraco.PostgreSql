@@ -100,17 +100,17 @@ namespace Our.Umbraco.PostgreSql.Services
 
             if (databaseModel.IntegratedAuth is false)
             {
-                builder.Username = databaseModel.Login ?? string.Empty;
-                builder.Password = databaseModel.Password ?? string.Empty;
+                csb.Username = databaseModel.Login ?? string.Empty;
+                csb.Password = databaseModel.Password ?? string.Empty;
             }
 
             if (databaseModel.TrustServerCertificate)
             {
                 DbProviderFactory factory = PostgreSqlDbProviderFactory.Instance;
-                bool canConnect = DbConnectionExtensions.IsConnectionAvailable(builder.ConnectionString, factory);
+                bool canConnect = DbConnectionExtensions.IsConnectionAvailable(csb.ConnectionString, factory);
                 if (!canConnect)
                 {
-                    builder.SslMode = SslMode.Prefer;
+                    csb.SslMode = SslMode.Prefer;
                 }
                 else
                 {
@@ -118,7 +118,7 @@ namespace Our.Umbraco.PostgreSql.Services
                 }
             }
 
-            return builder.ConnectionString;
+            return csb.ConnectionString;
         }
 
         private static bool TryParseServer(string server, out string host, out int port)
