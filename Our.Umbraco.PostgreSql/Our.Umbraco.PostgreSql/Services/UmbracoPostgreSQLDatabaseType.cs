@@ -1,9 +1,5 @@
-using System;
 using System.Data.Common;
-using System.Threading;
-using System.Threading.Tasks;
 using NPoco;
-using NPoco.DatabaseTypes;
 using NPoco.Expressions;
 using Our.Umbraco.PostgreSql.Extensions;
 
@@ -45,14 +41,9 @@ public class UmbracoPostgreSQLDatabaseType(IPackagesService packagesService) : D
         }
 
         // Convert DateTime to UTC for PostgreSQL TIMESTAMPTZ compatibility
-        if (value is DateTime dt)
+        if (value is DateTime dateTime)
         {
-            return dt.Kind switch
-            {
-                DateTimeKind.Unspecified => dt.ToLocalTime().ToUniversalTime(),
-                DateTimeKind.Local => dt.ToUniversalTime(),
-                _ => dt // Already UTC
-            };
+            return dateTime.ToUtcParameterValue();
         }
 
         return base.MapParameterValue(value);
@@ -141,6 +132,16 @@ public class UmbracoPostgreSQLDatabaseType(IPackagesService packagesService) : D
         await ((IDatabaseHelpers)db).ExecuteNonQueryHelperAsync(cmd.FixCommandText(packagesService), cancellationToken).ConfigureAwait(false);
         return -1;
     }
+
+    /// <inheritdoc />
+    /// <remarks>Inserts the rows with multi-row statements rather than one statement per row.</remarks>
+    public override void InsertBulk<T>(IDatabase db, IEnumerable<T> pocos, InsertBulkOptions? options)
+        => PostgreSqlBatchInsert.Insert(db, pocos);
+
+    /// <inheritdoc />
+    /// <remarks>Inserts the rows with multi-row statements rather than one statement per row.</remarks>
+    public override Task InsertBulkAsync<T>(IDatabase db, IEnumerable<T> pocos, InsertBulkOptions? options, CancellationToken cancellationToken = default)
+        => PostgreSqlBatchInsert.InsertAsync(db, pocos, cancellationToken);
 
     public override void PreExecute(DbCommand cmd)
     {

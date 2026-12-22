@@ -27,7 +27,13 @@ namespace Our.Umbraco.PostgreSql.Services
                     throw new ArgumentException("The connection string must specify a database name.", nameof(connectionString));
                 }
 
-                connectionStringBuilder.Database = "postgres";
+                if (DatabaseExists(connectionStringBuilder.ConnectionString))
+                {
+                    _logger.LogDebug("Database already exists.");
+                    return;
+                }
+
+                connectionStringBuilder.Database = Constants.PostgreSqlDefaultDatabase;
                 using NpgsqlDataSource dataSource = new NpgsqlDataSourceBuilder(connectionStringBuilder.ConnectionString).Build();
                 using NpgsqlConnection connection = dataSource.OpenConnection();
                 _logger.LogDebug("PostgreSql connection established successfully.");
@@ -36,7 +42,7 @@ namespace Our.Umbraco.PostgreSql.Services
                 command.CommandText = $"CREATE DATABASE {new NpgsqlCommandBuilder().QuoteIdentifier(databaseName)}";
                 command.ExecuteNonQuery();
             }
-            catch (PostgresException ex) when (ex.SqlState == "42P04")
+            catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.DuplicateDatabase)
             {
                 _logger.LogWarning("Database already exists.");
             }
@@ -44,6 +50,21 @@ namespace Our.Umbraco.PostgreSql.Services
             {
                 _logger.LogError(ex, "An error occurred while creating the database.");
                 throw;
+            }
+        }
+
+        // An existing database is detected by connecting to it, which needs no access to the maintenance database.
+        private static bool DatabaseExists(string connectionString)
+        {
+            try
+            {
+                using NpgsqlDataSource dataSource = new NpgsqlDataSourceBuilder(connectionString).Build();
+                using NpgsqlConnection connection = dataSource.OpenConnection();
+                return true;
+            }
+            catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.InvalidCatalogName)
+            {
+                return false;
             }
         }
     }

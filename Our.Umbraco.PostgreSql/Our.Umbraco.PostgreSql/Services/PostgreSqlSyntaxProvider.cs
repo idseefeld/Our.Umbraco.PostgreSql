@@ -431,7 +431,7 @@ public class PostgreSqlSyntaxProvider : SqlSyntaxProviderBase<PostgreSqlSyntaxPr
     /// <inheritdoc />
     public override IEnumerable<string> GetTablesInSchema(IDatabase db)
     {
-        List<string> rVal = db.Fetch<string>("SELECT table_name FROM information_schema.tables WHERE table_schema = 'public'");
+        List<string> rVal = db.Fetch<string>("SELECT table_name FROM information_schema.tables WHERE table_schema = ANY (current_schemas(false))");
         return rVal;
     }
 
@@ -447,7 +447,7 @@ public class PostgreSqlSyntaxProvider : SqlSyntaxProviderBase<PostgreSqlSyntaxPr
                 is_nullable,
                 data_type
               FROM information_schema.columns
-              WHERE table_schema = 'public'";
+              WHERE table_schema = ANY (current_schemas(false))";
 
         IEnumerable<ColumnInfo> result;
         try
@@ -489,12 +489,14 @@ public class PostgreSqlSyntaxProvider : SqlSyntaxProviderBase<PostgreSqlSyntaxPr
     /// <inheritdoc />
     public override IEnumerable<Tuple<string, string>> GetConstraintsPerTable(IDatabase db)
     {
+        // Limited to keys and unique constraints: every NOT NULL column is listed as a CHECK constraint as well.
         const string sql = @"
         SELECT
             tc.table_name AS ""TableName"",
-            tc.constraint_name AS ""ColumnName""
+            tc.constraint_name AS ""ConstraintName""
         FROM information_schema.table_constraints tc
-        WHERE tc.table_schema = 'public'";
+        WHERE tc.table_schema = ANY (current_schemas(false))
+            AND tc.constraint_type IN ('PRIMARY KEY', 'FOREIGN KEY', 'UNIQUE')";
 
         List<ConstraintsPerColumn> temp = db.Fetch<ConstraintsPerColumn>(sql);
         var rVal = temp.Select(x => new Tuple<string, string>(x.TableName, x.ConstraintName)).ToList();
@@ -518,7 +520,7 @@ public class PostgreSqlSyntaxProvider : SqlSyntaxProviderBase<PostgreSqlSyntaxPr
                 ON tc.constraint_name = kcu.constraint_name
                 AND tc.table_schema = kcu.table_schema
         WHERE
-            tc.table_schema = 'public'
+            tc.table_schema = ANY (current_schemas(false))
             AND tc.constraint_type IN ('PRIMARY KEY', 'FOREIGN KEY')
     ";
 
@@ -532,7 +534,7 @@ public class PostgreSqlSyntaxProvider : SqlSyntaxProviderBase<PostgreSqlSyntaxPr
         var result = db.ExecuteScalar<int>(
             @"SELECT COUNT(*)
               FROM information_schema.table_constraints
-              WHERE table_name = @0 AND constraint_type = 'PRIMARY KEY' AND constraint_name = @1",
+              WHERE table_schema = ANY (current_schemas(false)) AND table_name = @0 AND constraint_type = 'PRIMARY KEY' AND constraint_name = @1",
             tableName, primaryKeyName);
         return result > 0;
     }
@@ -558,7 +560,13 @@ public class PostgreSqlSyntaxProvider : SqlSyntaxProviderBase<PostgreSqlSyntaxPr
     public override IDictionary<Type, IScalarMapper> ScalarMappers => _scalarMappers;
 
     /// <inheritdoc />
-    public override bool DoesTableExist(IDatabase db, string tableName) => GetTablesInSchema(db).Contains(tableName);
+    public override bool DoesTableExist(IDatabase db, string tableName)
+    {
+        var result = db.ExecuteScalar<int>(
+            "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = ANY (current_schemas(false)) AND table_name = @0",
+            tableName);
+        return result > 0;
+    }
 
     /// <inheritdoc />
     public override string FormatDateTime(DateTime date, bool includeTime = true)
@@ -621,8 +629,7 @@ public class PostgreSqlSyntaxProvider : SqlSyntaxProviderBase<PostgreSqlSyntaxPr
             GetQuotedTableName(foreignKey.PrimaryTable),
             GetQuotedColumnName(foreignKey.PrimaryColumns.First()),
             deferrableInitiallyDeferredSql,
-            FormatCascade("DELETE", foreignKey.OnDelete),
-            FormatCascade("UPDATE", foreignKey.OnUpdate));
+            FormatCascade("DELETE", foreignKey.OnDelete) + FormatCascade("UPDATE", foreignKey.OnUpdate));
     }
 
     private static string GetStableHexHash(string value)
@@ -844,13 +851,21 @@ public class PostgreSqlSyntaxProvider : SqlSyntaxProviderBase<PostgreSqlSyntaxPr
     public override string DeleteConstraint => "ALTER TABLE {0} DROP CONSTRAINT {1} CASCADE";
 
     /// <inheritdoc />
-    public override string ConvertIntegerToOrderableString => "LPAD(CAST({0} AS TEXT), 8, '0')";
+    /// <remarks>Offsets the value into the non-negative range so every integer has the same number of digits.</remarks>
+    public override string ConvertIntegerToOrderableString => "LPAD(CAST(CAST({0} AS BIGINT) + 2147483648 AS TEXT), 10, '0')";
 
     /// <inheritdoc />
-    public override string ConvertDateToOrderableString => "TO_CHAR({0}, 'YYYYMMDDHH24MISS')";
+    /// <remarks>Formats the instant in UTC, so the order does not depend on the time zone of the session.</remarks>
+    public override string ConvertDateToOrderableString => "TO_CHAR({0} AT TIME ZONE 'UTC', 'YYYYMMDDHH24MISS')";
 
     /// <inheritdoc />
-    public override string ConvertDecimalToOrderableString => "LPAD(REPLACE(CAST({0} AS TEXT), '.', ''), 20, '0')";
+    /// <remarks>
+    ///     Offsets the value into the non-negative range and formats it with a fixed number of digits on both sides of
+    ///     the decimal point. The format is wide enough to keep every digit of any value a <see cref="decimal" /> can
+    ///     hold, whatever precision and scale the column declares.
+    /// </remarks>
+    public override string ConvertDecimalToOrderableString =>
+        "LPAD(CAST(CAST({0} + 100000000000000000000000000000000 AS NUMERIC(61,28)) AS TEXT), 62, '0')";
 
     /// <inheritdoc />
     public override string ConvertUniqueIdentifierToString => "CAST({0} AS NATIONAL CHARACTER VARYING(36))";
@@ -967,12 +982,12 @@ public class PostgreSqlSyntaxProvider : SqlSyntaxProviderBase<PostgreSqlSyntaxPr
     /// <inheritdoc />
     protected override string? FormatSystemMethods(SystemMethods systemMethod)
     {
-        // Map Umbraco's SystemMethods to PostgreSQL expressions.
-        // see: select now() as datetime_tz, timezone(now()) as local_time, timezone('utc'::text, now()) as utc
+        // Date columns are TIMESTAMPTZ, which stores an instant, so the current instant is the same expression for
+        // both. A UTC wall-clock value would be read as local time of the session and end up shifted by its offset.
         return systemMethod switch
         {
-            SystemMethods.CurrentUTCDateTime => "timezone('utc'::text, now())",
-            SystemMethods.CurrentDateTime => "now()",  // was: "timezone(now())" — invalid, timezone() requires 2 args
+            SystemMethods.CurrentUTCDateTime => "now()",
+            SystemMethods.CurrentDateTime => "now()",
             SystemMethods.NewGuid => "gen_random_uuid()", // Requires pgcrypto extension; otherwise use uuid_generate_v4()
             _ => null
         };
@@ -1053,7 +1068,7 @@ public class PostgreSqlSyntaxProvider : SqlSyntaxProviderBase<PostgreSqlSyntaxPr
                 INNER JOIN pg_namespace n ON n.oid = t.relnamespace
                 LEFT JOIN pg_attribute a ON a.attrelid = t.oid AND a.attnum = ANY(ix.indkey)
             WHERE
-                n.nspname = 'public'
+                n.nspname = ANY (current_schemas(false))
                 AND NOT ix.indisprimary
                 AND i.relkind = 'i'
             ORDER BY
@@ -1096,7 +1111,7 @@ public class PostgreSqlSyntaxProvider : SqlSyntaxProviderBase<PostgreSqlSyntaxPr
         const string sql = @"
             SELECT column_default
             FROM information_schema.columns
-            WHERE table_schema = 'public'
+            WHERE table_schema = ANY (current_schemas(false))
               AND table_name = @0
               AND column_name = @1
             LIMIT 1;

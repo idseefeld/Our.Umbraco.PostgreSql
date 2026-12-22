@@ -11,7 +11,10 @@
     <Rule Match="All">
       <Property Name="Project" Value="Umbraco.Tests.Integration" />
       <Property Name="Namespace" Value="Umbraco.Cms.Tests.Integration.Umbraco.Infrastructure.Persistence" />
-      <Property Name="Class" Value="LocksTests" />
+      <Rule Match="Any">
+        <Property Name="Class" Value="LocksTests" />
+        <Property Name="Class" Value="PropertyValueOrderingTests" />
+      </Rule>
     </Rule>
     <Rule Match="All">
       <Property Name="Project" Value="Umbraco.Tests.Integration" />
@@ -32,6 +35,13 @@
       <Rule Match="Any">
         <Property Name="Class" Value="PostgreSqlBulkInsertTests" />
         <Property Name="Class" Value="PostgreSqlConcurrencyTests" />
+        <Property Name="Class" Value="PostgreSqlDatabaseCreatorTests" />
+        <Property Name="Class" Value="PostgreSqlEFCoreTests" />
+        <Property Name="Class" Value="PostgreSqlFaultHandlingTests" />
+        <Property Name="Class" Value="PostgreSqlKeysAndIndexesTests" />
+        <Property Name="Class" Value="PostgreSqlSyntaxProviderTests" />
+        <Property Name="Class" Value="PostgreSqlTransactionTests" />
+        <Property Name="Class" Value="PostgreSqlValueMappingTests" />
       </Rule>
     </Rule>
   </Rule>

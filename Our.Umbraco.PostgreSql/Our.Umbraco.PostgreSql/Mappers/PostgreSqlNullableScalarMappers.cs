@@ -1,6 +1,3 @@
-using System;
-using System.Collections.Generic;
-using System.Text;
 using Umbraco.Cms.Infrastructure.Persistence;
 
 namespace Our.Umbraco.PostgreSql.Mappers
@@ -14,16 +11,14 @@ namespace Our.Umbraco.PostgreSql.Mappers
                 return default;
             }
 
-            try
+            if (value is Guid guid)
             {
-                return Guid.TryParse($"{value}", out Guid result)
-                      ? result
-                      : default(Guid?);
+                return guid;
             }
-            catch (Exception)
-            {
-                throw;
-            }
+
+            return Guid.TryParse($"{value}", out Guid result)
+                  ? result
+                  : default(Guid?);
         }
     }
 
@@ -54,16 +49,14 @@ namespace Our.Umbraco.PostgreSql.Mappers
                 return default;
             }
 
-            try
+            if (value is long number)
             {
-                return long.TryParse($"{value}", out long result)
-                      ? result
-                      : default(long?);
+                return number;
             }
-            catch (Exception)
-            {
-                throw;
-            }
+
+            return long.TryParse($"{value}", out long result)
+                  ? result
+                  : default(long?);
         }
     }
 }

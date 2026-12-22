@@ -1,30 +1,16 @@
-using Npgsql;
-using System;
 using Umbraco.Cms.Infrastructure.Persistence.FaultHandling;
 
 namespace Our.Umbraco.PostgreSql.FaultHandling.Strategies;
 
 /// <summary>
-///     Implements a strategy that detects network connectivity errors such as host not found.
+///     Determines whether a failed PostgreSQL operation is worth repeating.
 /// </summary>
+/// <remarks>
+///     No error is reported as transient. An error inside a transaction aborts that transaction, so repeating the
+///     failed statement on the same connection can only fail again.
+/// </remarks>
 public class NetworkConnectivityErrorDetectionStrategy : ITransientErrorDetectionStrategy
 {
-    public bool IsTransient(Exception? ex)
-    {
-        if (ex != null && ex is NpgsqlException sqlException)
-        {
-            switch (sqlException.SqlState)
-            {
-                case "25P02":
-                    // 25P02: aktuelle Transaktion wurde abgebrochen, Befehle werden bis zum Ende der Transaktion ignoriert
-                    return true;
-                case "42703":
-                    // 42703: Spalte »ID« existiert nicht
-                    // throw ex;
-                    break;
-            }
-        }
-
-        return false;
-    }
+    /// <inheritdoc />
+    public bool IsTransient(Exception? ex) => false;
 }
