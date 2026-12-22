@@ -1,10 +1,5 @@
-using System;
-using System.Collections.Generic;
 using System.Data.Common;
-using System.Text;
-using Our.Umbraco.PostgreSql.Extensions;
 using Umbraco.Cms.Infrastructure.Persistence.FaultHandling;
-using static Microsoft.EntityFrameworkCore.DbLoggerCategory.Database;
 
 namespace Our.Umbraco.PostgreSql.Services
 {
@@ -21,10 +16,6 @@ namespace Our.Umbraco.PostgreSql.Services
         }
 
         protected override DbCommand CreateDbCommand()
-        {
-            var cmd = Inner.CreateCommand();
-            var fixedCmd = cmd.FixCommandText(_packagesFixService);
-            return new PostgreSqlFaultHandlingDbCommand(this, fixedCmd, _cmdRetryPolicy, _packagesFixService);
-        }
+            => new PostgreSqlFaultHandlingDbCommand(this, Inner.CreateCommand(), _cmdRetryPolicy, _packagesFixService);
     }
 }

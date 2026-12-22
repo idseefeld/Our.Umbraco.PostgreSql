@@ -1,6 +1,6 @@
-using Microsoft.Data.SqlClient;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using Npgsql;
 using Umbraco.Cms.Core.Configuration.Models;
 using Umbraco.Cms.Infrastructure.Persistence;
 using Umbraco.Extensions;
@@ -8,7 +8,7 @@ using Umbraco.Extensions;
 namespace Our.Umbraco.PostgreSql.Configuration;
 
 /// <summary>
-///     Applies the configured database timeouts to a SQL Server connection string.
+///     Applies the configured database timeouts to a PostgreSQL connection string.
 /// </summary>
 /// <remarks>
 ///     A connection string is the only way to set a connect timeout, as <c>DbConnection.ConnectionTimeout</c>
@@ -48,10 +48,10 @@ internal sealed class ConfigurePostgreSqlConnectionStringTimeouts : IPostConfigu
             return;
         }
 
-        SqlConnectionStringBuilder connectionStringBuilder;
+        NpgsqlConnectionStringBuilder connectionStringBuilder;
         try
         {
-            connectionStringBuilder = new SqlConnectionStringBuilder(options.ConnectionString);
+            connectionStringBuilder = new NpgsqlConnectionStringBuilder(options.ConnectionString);
 
             if (globalSettings.DatabaseCommandTimeout is { } commandTimeout)
             {
@@ -60,7 +60,7 @@ internal sealed class ConfigurePostgreSqlConnectionStringTimeouts : IPostConfigu
 
             if (globalSettings.DatabaseConnectTimeout is { } connectTimeout)
             {
-                connectionStringBuilder.ConnectTimeout = connectTimeout.ToConnectionStringTimeoutSeconds();
+                connectionStringBuilder.Timeout = connectTimeout.ToConnectionStringTimeoutSeconds();
             }
         }
         catch (ArgumentException exception)
@@ -68,7 +68,7 @@ internal sealed class ConfigurePostgreSqlConnectionStringTimeouts : IPostConfigu
             // The connection string cannot be rewritten, so leave it alone rather than failing to configure
             // options - which would surface as an obscure startup failure rather than a connection error.
             const string message = "The configured database timeouts could not be applied, because the connection "
-                + "string could not be parsed. Set \"Command Timeout\" and \"Connect Timeout\" in the connection "
+                + "string could not be parsed. Set \"Command Timeout\" and \"Timeout\" in the connection "
                 + "string instead.";
             _logger.LogWarning(exception, message);
             return;

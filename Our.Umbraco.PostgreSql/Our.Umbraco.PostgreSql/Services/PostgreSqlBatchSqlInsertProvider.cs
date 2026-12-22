@@ -1,12 +1,6 @@
-using System;
-using System.Collections.Generic;
 using System.Data;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
-using NPoco;
 using Npgsql;
-using Our.Umbraco.PostgreSql;
+using NPoco;
 using Umbraco.Cms.Infrastructure.Persistence;
 
 namespace Our.Umbraco.PostgreSql.Services
@@ -58,56 +52,56 @@ namespace Our.Umbraco.PostgreSql.Services
                 bool autoIncrement = pocoData.TableInfo.AutoIncrement;
                 string? primaryKeyName = autoIncrement ? pocoData.TableInfo.PrimaryKey : null;
 
-                // Get columns to insert (excluding auto-increment primary key)
                 var columns = pocoData.Columns
                     .Where(c => !autoIncrement || !string.Equals(c.Key, primaryKeyName, StringComparison.OrdinalIgnoreCase))
                     .OrderBy(c => c.Value.ColumnName)
                     .ToList();
 
-                var connection = database.Connection as NpgsqlConnection;
-                if (connection == null)
+                if (database.Connection.State != ConnectionState.Open)
                 {
-                    // Fallback to individual inserts if we can't get NpgsqlConnection
-                    return BulkInsertRecordsFallback(database, pocoData, recordsArray);
+                    database.Connection.Open();
                 }
 
-                // Ensure connection is open
-                if (connection.State != ConnectionState.Open)
+                var connection = database.Connection;
+                int insertedCount;
+                if (connection is not NpgsqlConnection npgsqlConnection || columns.Count == 0)
                 {
-                    connection.Open();
+                    insertedCount = BulkInsertRecordsFallback(database, pocoData, recordsArray);
                 }
-
-                // Build COPY command
-                var columnNames = string.Join(", ", columns.Select(c => $"\"{c.Value.ColumnName}\""));
-                var copyCommand = $"COPY \"{tableName}\" ({columnNames}) FROM STDIN (FORMAT BINARY)";
-
-                using var writer = connection.BeginBinaryImport(copyCommand);
-
-                foreach (var record in recordsArray)
+                else
                 {
-                    writer.StartRow();
-                    foreach (var column in columns)
+                    var quotedTableName = string.Join(".", tableName.Split('.').Select(QuoteIdentifier));
+                    var columnNames = string.Join(", ", columns.Select(c => QuoteIdentifier(c.Value.ColumnName)));
+                    var copyCommand = $"COPY {quotedTableName} ({columnNames}) FROM STDIN (FORMAT BINARY)";
+
+                    using var writer = npgsqlConnection.BeginBinaryImport(copyCommand);
+
+                    foreach (var record in recordsArray)
                     {
-                        var value = column.Value.GetValue(record);
-                        if (value == null)
+                        writer.StartRow();
+                        foreach (var column in columns)
                         {
-                            writer.WriteNull();
-                        }
-                        else
-                        {
-                            writer.Write(value);
+                            var value = column.Value.GetValue(record);
+                            if (value == null)
+                            {
+                                writer.WriteNull();
+                            }
+                            else
+                            {
+                                writer.Write(value);
+                            }
                         }
                     }
-                }
 
-                var insertedCount = writer.Complete();
+                    insertedCount = (int)writer.Complete();
+                }
 
                 if (!inTrans)
                 {
                     database.CompleteTransaction();
                 }
 
-                return (int)insertedCount;
+                return insertedCount;
             }
             catch
             {
@@ -137,5 +131,8 @@ namespace Our.Umbraco.PostgreSql.Services
 
             return count;
         }
+
+        private static string QuoteIdentifier(string identifier)
+            => $"\"{identifier.Replace("\"", "\"\"", StringComparison.Ordinal)}\"";
     }
 }

@@ -1,7 +1,7 @@
-using Our.Umbraco.PostgreSql.Extensions;
 using System.Data;
 using System.Data.Common;
 using System.Diagnostics.CodeAnalysis;
+using Our.Umbraco.PostgreSql.Extensions;
 using Umbraco.Cms.Infrastructure.Persistence.FaultHandling;
 
 namespace Our.Umbraco.PostgreSql.Services
@@ -9,15 +9,13 @@ namespace Our.Umbraco.PostgreSql.Services
     internal sealed class PostgreSqlFaultHandlingDbCommand : DbCommand
     {
         private readonly RetryPolicy _cmdRetryPolicy;
-        private readonly IPackagesService _packagesService;
         private RetryDbConnection _connection;
 
-        public PostgreSqlFaultHandlingDbCommand(RetryDbConnection connection, DbCommand command, RetryPolicy? cmdRetryPolicy, IPackagesService packagesService)
+        public PostgreSqlFaultHandlingDbCommand(RetryDbConnection connection, DbCommand command, RetryPolicy? cmdRetryPolicy, IPackagesService? packagesService)
         {
             _connection = connection;
             Inner = command.FixCommandText(packagesService);
             _cmdRetryPolicy = cmdRetryPolicy ?? RetryPolicy.NoRetry;
-            _packagesService = packagesService;
         }
 
         public DbCommand Inner { get; private set; }

@@ -1,6 +1,4 @@
 using Microsoft.EntityFrameworkCore;
-using System;
-using System.Threading.Tasks;
 using Umbraco.Cms.Persistence.EFCore;
 using Umbraco.Cms.Persistence.EFCore.Migrations;
 using Umbraco.Extensions;
@@ -17,7 +15,7 @@ namespace Our.Umbraco.PostgreSql.EFCore.Services
 
         public async Task MigrateAsync(EFCoreMigration migration)
         {
-            UmbracoDbContext context = await _dbContextFactory.CreateDbContextAsync();
+            await using UmbracoDbContext context = await _dbContextFactory.CreateDbContextAsync();
 
             var migrationType = GetMigrationType(migration);
             await context.MigrateDatabaseAsync(migrationType);
@@ -25,7 +23,7 @@ namespace Our.Umbraco.PostgreSql.EFCore.Services
 
         public async Task MigrateAllAsync()
         {
-            UmbracoDbContext context = await _dbContextFactory.CreateDbContextAsync();
+            await using UmbracoDbContext context = await _dbContextFactory.CreateDbContextAsync();
             await context.Database.MigrateAsync();
         }
 

@@ -20,24 +20,23 @@ namespace Our.Umbraco.PostgreSql.Services
         {
             try
             {
-                var dataSourceBuilder = new NpgsqlDataSourceBuilder(connectionString);
-
-                using (NpgsqlDataSource dataSource = dataSourceBuilder.Build())
+                var connectionStringBuilder = new NpgsqlConnectionStringBuilder(connectionString);
+                var databaseName = connectionStringBuilder.Database;
+                if (string.IsNullOrWhiteSpace(databaseName))
                 {
-                    // Open a connection to the database to ensure the connection string is valid
-                    using (NpgsqlConnection connection = dataSource.OpenConnection())
-                    {
-                        var databaseName = connection.Database;
-                        _logger.LogDebug("PostgreSql connection established successfully.");
-                        using (NpgsqlCommand command = connection.CreateCommand())
-                        {
-                            command.CommandText = $"CREATE DATABASE \"{databaseName}\"";
-                            command.ExecuteNonQuery();
-                        }
-                    }
+                    throw new ArgumentException("The connection string must specify a database name.", nameof(connectionString));
                 }
+
+                connectionStringBuilder.Database = "postgres";
+                using NpgsqlDataSource dataSource = new NpgsqlDataSourceBuilder(connectionStringBuilder.ConnectionString).Build();
+                using NpgsqlConnection connection = dataSource.OpenConnection();
+                _logger.LogDebug("PostgreSql connection established successfully.");
+
+                using NpgsqlCommand command = connection.CreateCommand();
+                command.CommandText = $"CREATE DATABASE {new NpgsqlCommandBuilder().QuoteIdentifier(databaseName)}";
+                command.ExecuteNonQuery();
             }
-            catch (PostgresException ex) when (ex.SqlState == "42P04") // duplicate_database
+            catch (PostgresException ex) when (ex.SqlState == "42P04")
             {
                 _logger.LogWarning("Database already exists.");
             }

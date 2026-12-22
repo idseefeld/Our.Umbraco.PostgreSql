@@ -1,0 +1,38 @@
+<Playlist Version="2.0">
+  <Rule Name="Includes" Match="Any">
+    <Rule Match="All">
+      <Property Name="Project" Value="Umbraco.Tests.Integration" />
+      <Property Name="Namespace" Value="Umbraco.Cms.Tests.Integration.Umbraco.Infrastructure.Persistence.NPocoTests" />
+      <Rule Match="Any">
+        <Property Name="Class" Value="NPocoBulkInsertTests" />
+        <Property Name="Class" Value="NPocoUpdateBatchTests" />
+      </Rule>
+    </Rule>
+    <Rule Match="All">
+      <Property Name="Project" Value="Umbraco.Tests.Integration" />
+      <Property Name="Namespace" Value="Umbraco.Cms.Tests.Integration.Umbraco.Infrastructure.Persistence" />
+      <Property Name="Class" Value="LocksTests" />
+    </Rule>
+    <Rule Match="All">
+      <Property Name="Project" Value="Umbraco.Tests.Integration" />
+      <Property Name="Namespace" Value="Umbraco.Cms.Tests.Integration.Umbraco.Infrastructure.Migrations" />
+      <Property Name="Class" Value="PartialMigrationsTests" />
+    </Rule>
+    <Rule Match="All">
+      <Property Name="Project" Value="Umbraco.Tests.Integration" />
+      <Property Name="Namespace" Value="Umbraco.Cms.Tests.Integration.Umbraco.Persistence.EFCore.Scoping" />
+      <Rule Match="Any">
+        <Property Name="Class" Value="EFCoreLockTests" />
+        <Property Name="Class" Value="EFCoreScopeInfrastructureScopeLockTests" />
+      </Rule>
+    </Rule>
+    <Rule Match="All">
+      <Property Name="Project" Value="Umbraco.Tests.PostgreSqlExtra" />
+      <Property Name="Namespace" Value="Umbraco.Tests.PostgreSqlExtra" />
+      <Rule Match="Any">
+        <Property Name="Class" Value="PostgreSqlBulkInsertTests" />
+        <Property Name="Class" Value="PostgreSqlConcurrencyTests" />
+      </Rule>
+    </Rule>
+  </Rule>
+</Playlist>
