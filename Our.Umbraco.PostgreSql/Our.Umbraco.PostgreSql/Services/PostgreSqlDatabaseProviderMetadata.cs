@@ -14,7 +14,6 @@ namespace Our.Umbraco.PostgreSql.Services
         /// <inheritdoc />
         public Guid Id => new Guid("d1f8c5b2-3e4f-4b6a-9c7e-8f0c1d2e3f4a");
 
-
         /// <inheritdoc />
         public int SortOrder => 5;
 
@@ -24,35 +23,29 @@ namespace Our.Umbraco.PostgreSql.Services
         /// <inheritdoc />
         public string DefaultDatabaseName => Constants.UmbracoDefaultDatabaseName;
 
-
         /// <inheritdoc />
         public string? ProviderName => Constants.ProviderName;
-
 
         /// <inheritdoc />
         public bool SupportsQuickInstall => false;
 
-
         /// <inheritdoc />
         public bool IsAvailable => true;
-
 
         /// <inheritdoc />
         public bool RequiresServer => true;
 
-
         /// <inheritdoc />
-        public string? ServerPlaceholder => "localhost:5433";
-
+        public string? ServerPlaceholder => "localhost";
 
         /// <inheritdoc />
         public bool RequiresCredentials => true;
 
         /// <inheritdoc/>
-        public bool SupportsIntegratedAuthentication => true;
+        public bool SupportsIntegratedAuthentication => false;
 
         /// <inheritdoc />
-        public bool SupportsTrustServerCertificate => true;
+        public bool SupportsTrustServerCertificate => false;
 
         /// <inheritdoc/>
         public bool RequiresConnectionTest => true;
@@ -66,14 +59,14 @@ namespace Our.Umbraco.PostgreSql.Services
             var server = !string.IsNullOrEmpty(databaseModel.Server) ? databaseModel.Server : ServerPlaceholder ?? "localhost:5432";
             var serverParts = server.Split([':'], 2);
             var hostName = serverParts[0];
-            var port = serverParts.Length > 1 ? serverParts[1] : "5433";
+            var port = serverParts.Length > 1 ? serverParts[1] : "5432";
 
             var csb = new NpgsqlConnectionStringBuilder
             {
                 Host = hostName ?? "localhost",
                 Port = int.Parse(port),
-                SslMode = databaseModel.TrustServerCertificate ? SslMode.Allow : SslMode.VerifyCA,
-                Database = databaseModel.DatabaseName ?? Constants.UmbracoDefaultDatabaseName,
+                SslMode = SslMode.Prefer,
+                Database = databaseModel.DatabaseName ?? Constants.UmbracoDefaultDatabaseName
             };
 
             if (databaseModel.IntegratedAuth)
