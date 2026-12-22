@@ -25,10 +25,6 @@ improvements, please don't hesitate to reach out.
 1. If not trusting databse certificate "SSL Mode" is set to `VerifyCA` during installation. But you can change this later on in the connection string in `appsettings.json` file. Read details: https://www.npgsql.org/doc/security.html?tabs=tabid-1
 2. When you have prepared your PostgreSQL database, install the `Our.Umbraco.PostgreSql` package from NuGet and select _PostgreSQL_ in the database step. 
 
-## Breaking Changes
-
-When you have used the PostgreSQL provider for Umbraco before, please note that there are some breaking changes in the new version. The most important change is that the minimum required PostgreSQL version is now 18. If you are using an older version, you will need to upgrade your PostgreSQL server to use the new provider.
-
 ## Documentation and Issue Tracker
 
 You can find more details in the [Documentation](https://github.com/idseefeld/PostgreSqlForUmbraco/wiki).
